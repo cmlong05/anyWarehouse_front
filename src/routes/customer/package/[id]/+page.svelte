@@ -13,7 +13,7 @@
     import type { Package, PackageItem, PackageTrackingLeg } from '$lib/shipmentTypes';
 	import { Alert, Loading } from '$lib/components';
     import { TrackingLegTimeline } from '$lib/components';
-    import { TrackingLegForm } from '$lib/components';
+    import { TrackingLegForm, TrackingLegWithNumberForm } from '$lib/components';
     import { BaseModal } from '$lib/components/modal';
 
     let pkg = $state<Package | null>(null);
@@ -22,6 +22,7 @@
     let showDeleteModal = $state(false);
     let deleting = $state(false);
     let showLegForm = $state(false);
+    let showCreateLegForm = $state(false);
     let editingLeg = $state<PackageTrackingLeg | null>(null);
 
     function openLegForm(leg: PackageTrackingLeg | null = null) {
@@ -32,6 +33,11 @@
     async function onLegSaved() {
         showLegForm = false;
         editingLeg = null;
+        if (pkg) await loadPackage(pkg.id);
+    }
+
+    async function onCreateLegSaved() {
+        showCreateLegForm = false;
         if (pkg) await loadPackage(pkg.id);
     }
 
@@ -585,6 +591,8 @@
                         <button class="px-3 py-1.5 text-sm border rounded hover:bg-slate-50"
                             onclick={recomputeStatus}>重算状态</button>
                         <button class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                            onclick={() => showCreateLegForm = true}>+ 新建物流单</button>
+                        <button class="px-3 py-1.5 text-sm border rounded hover:bg-slate-50"
                             onclick={() => openLegForm(null)}>+ 添加段</button>
                     </div>
                 </div>
@@ -832,6 +840,23 @@
                     leg={editingLeg}
                     onsaved={onLegSaved}
                     oncancel={() => { showLegForm = false; editingLeg = null; }}
+                />
+            </div>
+        {/if}
+</BaseModal>
+
+<BaseModal
+    open={showCreateLegForm && pkg !== null}
+    title="新建物流单并关联"
+    size="lg"
+    onClose={() => { showCreateLegForm = false; }}
+>
+        {#if pkg}
+            <div class="p-5">
+                <TrackingLegWithNumberForm
+                    packageId={pkg.id}
+                    onsaved={onCreateLegSaved}
+                    oncancel={() => { showCreateLegForm = false; }}
                 />
             </div>
         {/if}

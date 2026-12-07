@@ -38,5 +38,5 @@ export {
 	VariantQuotationManager
 } from './item';
 export { OrderForm, OrderPaymentRecords } from './order';
-export { PrintLabelButton, TrackingLegForm, TrackingLegTimeline } from './shipment';
+export { PrintLabelButton, TrackingLegForm, TrackingLegWithNumberForm, TrackingLegTimeline } from './shipment';
 export { BulkEditTable, DualSelectionPanel, EditButton } from './ui';

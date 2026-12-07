@@ -4,5 +4,6 @@ export { default as ShipmentSyncOptionsModal } from './ShipmentSyncOptionsModal.
 export { default as ShipmentSyncResultModal } from './ShipmentSyncResultModal.svelte';
 export { default as TrackingNumberDetailModal } from './TrackingNumberDetailModal.svelte';
 export { default as TrackingLegForm } from './TrackingLegForm.svelte';
+export { default as TrackingLegWithNumberForm } from './TrackingLegWithNumberForm.svelte';
 export { default as TrackingLegTimeline } from './TrackingLegTimeline.svelte';
 export { default as PrintLabelButton } from './PrintLabelButton.svelte';

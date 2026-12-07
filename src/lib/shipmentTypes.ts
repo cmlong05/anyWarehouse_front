@@ -412,6 +412,15 @@ export interface PackageTrackingLegRequest {
     notes?: string;
 }
 
+/** 新建快递单号并直接关联为包裹物流段请求 */
+export interface PackageTrackingLegCreateWithTrackingRequest {
+    package: number;
+    leg_no?: number;
+    stage: TrackingLegStage;
+    notes?: string;
+    tracking_number_data: TrackingNumberCreateRequest;
+}
+
 /** 包裹-发货批次关联（N:M关系） */
 export interface PackageShipment {
     id: number;

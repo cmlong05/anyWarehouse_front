@@ -25,6 +25,7 @@ import type {
     PackageItemCreateRequest,
     PackageTrackingLeg,
     PackageTrackingLegRequest,
+    PackageTrackingLegCreateWithTrackingRequest,
     PackageChecklistItem,
     PackageChecklistAllocation,
     ChecklistSummary,
@@ -296,6 +297,11 @@ export class PackageTrackingLegAPI extends BaseAPI<PackageTrackingLeg, PackageTr
     async getByPackage(packageId: number): Promise<PackageTrackingLeg[]> {
         const res = await this.list({ package_id: packageId.toString() });
         return Array.isArray(res) ? res : (res.results ?? []);
+    }
+
+    /** 新建快递单号并直接关联为包裹物流段 */
+    async createWithTracking(data: PackageTrackingLegCreateWithTrackingRequest): Promise<PackageTrackingLeg> {
+        return this.client.post<PackageTrackingLeg>(`${this.basePath}create-with-tracking/`, data);
     }
 }
 
