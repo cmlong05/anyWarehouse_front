@@ -185,7 +185,6 @@ export type CustomerAddressFormData = z.infer<typeof customerAddressSchema>;
 
 export const paymentRecordFormSchema = z.object({
     partnerId: z.string().min(1, '请选择客户或供应商'),
-    orderId: z.string().min(1, '请选择订单'),
     receivedDate: z.string().min(1, '请选择收付款日期'),
     amount: z.string().refine(
         (value) => value.trim() !== '' && Number.isFinite(Number(value)),

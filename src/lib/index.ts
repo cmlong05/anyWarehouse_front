@@ -501,13 +501,38 @@ export type PurchaseOrderPriority = 'low' | 'normal' | 'high' | 'urgent';
 /** 采购订单付款状态 */
 export type PurchaseOrderPaymentStatus = 'unpaid' | 'partial' | 'paid';
 
-/** 采购订单付款记录 */
-export interface PurchaseOrderPaymentRecord {
+/** 采购付款分摊（含付款单头信息） */
+export interface PurchasePaymentAllocation {
     id: number;
+    payment: number;
+    payment_id: number;
     purchase_order: number;
+    order_number: string;
+    order_status: PurchaseOrderStatus;
+    order_total_amount: string;
+    amount: string;
+    received_date: string;
+    currency: string;
+    payment_method: string;
+    reference_number: string;
+    attachment_url?: string | null;
+    attachment_name?: string;
+    attachment_is_image?: boolean;
+    notes: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/** 采购付款单 */
+export interface PurchasePayment {
+    id: number;
+    supplier: number;
+    supplier_name: string;
     received_date: string;
     amount: string;
     currency: string;
+    allocated_amount: string;
+    unallocated_amount: string;
     payment_method: string;
     reference_number: string;
     attachment?: string | null;
@@ -518,23 +543,33 @@ export interface PurchaseOrderPaymentRecord {
     created_by?: string;
     created_at: string;
     updated_at: string;
-    order_number: string;
-    supplier_id: number;
-    supplier_name: string;
-    order_status: PurchaseOrderStatus;
-    order_total_amount: string;
+    allocations: PurchasePaymentAllocation[];
 }
 
-/** 采购订单付款记录创建请求 */
-export interface PurchaseOrderPaymentRecordCreateRequest {
+/** 采购付款分摊输入 */
+export interface PurchasePaymentAllocationInput {
     purchase_order: number;
+    amount: number | string;
+}
+
+/** 采购付款单创建/更新请求 */
+export interface PurchasePaymentCreateRequest {
+    supplier: number;
     received_date: string;
-    amount: number;
+    amount: number | string;
     currency?: string;
     payment_method?: string;
     reference_number?: string;
     attachment?: File | null;
     notes?: string;
+    allocations?: PurchasePaymentAllocationInput[];
+}
+
+/** 采购付款分摊创建请求 */
+export interface PurchasePaymentAllocationCreateRequest {
+    payment: number;
+    purchase_order: number;
+    amount: number | string;
 }
 
 /** 采购订单明细 */
@@ -593,7 +628,11 @@ export interface PurchaseOrder {
     contact_person: string;
     contact_phone: string;
     payment_terms: string;
-    payment_status: string;
+    payment_status: PurchaseOrderPaymentStatus;
+    payment_status_display?: string;
+    received_amount?: string;
+    balance_due?: string;
+    payment_progress_percentage?: number;
     notes: string;
     internal_notes: string;
     items: PurchaseOrderItem[];
@@ -601,6 +640,7 @@ export interface PurchaseOrder {
     total_quantity?: number;
     total_received?: number;
     progress_percentage?: number;
+    payment_allocations?: PurchasePaymentAllocation[];
     created_by: string;
     created_at: string;
     updated_at: string;
@@ -987,13 +1027,38 @@ export interface ShipmentBrief {
     created_at: string;
 }
 
-/** 销售订单收款记录 */
-export interface SalesOrderPaymentRecord {
+/** 销售收款分摊（含收款单头信息） */
+export interface SalesPaymentAllocation {
     id: number;
+    payment: number;
+    payment_id: number;
     sales_order: number;
+    order_number: string;
+    order_status: SalesOrderStatus;
+    order_total_amount: string;
+    amount: string;
+    received_date: string;
+    currency: string;
+    payment_method: string;
+    reference_number: string;
+    attachment_url?: string | null;
+    attachment_name?: string;
+    attachment_is_image?: boolean;
+    notes: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/** 销售收款单 */
+export interface SalesPayment {
+    id: number;
+    customer: number;
+    customer_name: string;
     received_date: string;
     amount: string;
     currency: string;
+    allocated_amount: string;
+    unallocated_amount: string;
     payment_method: string;
     reference_number: string;
     attachment?: string | null;
@@ -1004,23 +1069,33 @@ export interface SalesOrderPaymentRecord {
     created_by?: string;
     created_at: string;
     updated_at: string;
-    order_number: string;
-    customer_id: number;
-    customer_name: string;
-    order_status: SalesOrderStatus;
-    order_total_amount: string;
+    allocations: SalesPaymentAllocation[];
 }
 
-/** 销售订单收款记录创建请求 */
-export interface SalesOrderPaymentRecordCreateRequest {
+/** 销售收款分摊输入 */
+export interface SalesPaymentAllocationInput {
     sales_order: number;
+    amount: number | string;
+}
+
+/** 销售收款单创建/更新请求 */
+export interface SalesPaymentCreateRequest {
+    customer: number;
     received_date: string;
-    amount: number;
+    amount: number | string;
     currency?: string;
     payment_method?: string;
     reference_number?: string;
     attachment?: File | null;
     notes?: string;
+    allocations?: SalesPaymentAllocationInput[];
+}
+
+/** 销售收款分摊创建请求 */
+export interface SalesPaymentAllocationCreateRequest {
+    payment: number;
+    sales_order: number;
+    amount: number | string;
 }
 
 /** 销售订单 */
@@ -1063,7 +1138,7 @@ export interface SalesOrder {
     internal_notes: string;
     items: SalesOrderItem[];
     shipments?: ShipmentBrief[];
-    payment_records?: SalesOrderPaymentRecord[];
+    payment_allocations?: SalesPaymentAllocation[];
     item_count?: number;
     total_quantity?: number;
     estimated_weight?: string;

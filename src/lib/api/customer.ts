@@ -21,8 +21,10 @@ import type {
     SalesOrderItem,
     SalesOrderStatistics,
     SalesOrderSummary,
-    SalesOrderPaymentRecord,
-    SalesOrderPaymentRecordCreateRequest,
+    SalesPayment,
+    SalesPaymentCreateRequest,
+    SalesPaymentAllocation,
+    SalesPaymentAllocationCreateRequest,
     ShipOrderRequest,
     SalesOrderPriority,
 } from '$lib/index';
@@ -250,41 +252,37 @@ export class SalesOrderItemAPI extends BaseAPI<SalesOrderItem, unknown> {
     }
 }
 
-// ========== Sales Order Payment Record API ==========
+// ========== Sales Payment API ==========
 
-export class SalesOrderPaymentRecordAPI extends BaseAPI<
-    SalesOrderPaymentRecord,
-    SalesOrderPaymentRecordCreateRequest,
-    Partial<SalesOrderPaymentRecordCreateRequest>
+export class SalesPaymentAPI extends BaseAPI<
+    SalesPayment,
+    SalesPaymentCreateRequest,
+    Partial<SalesPaymentCreateRequest>
 > {
     constructor() {
-        super('/customer/sales-order-payment-records/');
+        super('/customer/sales-payments/');
     }
 
-    async listByOrder(orderId: number): Promise<PaginatedResponse<SalesOrderPaymentRecord>> {
-        return this.client.get<PaginatedResponse<SalesOrderPaymentRecord>>(this.basePath, { sales_order: orderId.toString() });
-    }
-
-    async listForManagement(params: QueryParams): Promise<PaginatedResponse<SalesOrderPaymentRecord>> {
-        return this.client.get<PaginatedResponse<SalesOrderPaymentRecord>>(
+    async listForManagement(params: QueryParams): Promise<PaginatedResponse<SalesPayment>> {
+        return this.client.get<PaginatedResponse<SalesPayment>>(
             this.basePath,
             this.buildQueryParams(params)
         );
     }
 
-    async create(data: SalesOrderPaymentRecordCreateRequest): Promise<SalesOrderPaymentRecord> {
-        return this.client.post<SalesOrderPaymentRecord>(this.basePath, this.toFormData(data), true);
+    async create(data: SalesPaymentCreateRequest): Promise<SalesPayment> {
+        return this.client.post<SalesPayment>(this.basePath, this.toFormData(data), true);
     }
 
-    async update(id: number, data: Partial<SalesOrderPaymentRecordCreateRequest>): Promise<SalesOrderPaymentRecord> {
-        return this.client.put<SalesOrderPaymentRecord>(`${this.basePath}${id}/`, this.toFormData(data), true);
+    async update(id: number, data: Partial<SalesPaymentCreateRequest>): Promise<SalesPayment> {
+        return this.client.put<SalesPayment>(`${this.basePath}${id}/`, this.toFormData(data), true);
     }
 
-    async patch(id: number, data: Partial<SalesOrderPaymentRecordCreateRequest>): Promise<SalesOrderPaymentRecord> {
-        return this.client.patch<SalesOrderPaymentRecord>(`${this.basePath}${id}/`, this.toFormData(data), true);
+    async patch(id: number, data: Partial<SalesPaymentCreateRequest>): Promise<SalesPayment> {
+        return this.client.patch<SalesPayment>(`${this.basePath}${id}/`, this.toFormData(data), true);
     }
 
-    private toFormData(data: Partial<SalesOrderPaymentRecordCreateRequest>): FormData {
+    private toFormData(data: Partial<SalesPaymentCreateRequest>): FormData {
         const formData = new FormData();
         Object.entries(data).forEach(([key, value]) => {
             if (value === undefined || value === null) return;
@@ -292,9 +290,30 @@ export class SalesOrderPaymentRecordAPI extends BaseAPI<
                 formData.append(key, value);
                 return;
             }
+            if (key === 'allocations') {
+                formData.append(key, JSON.stringify(value));
+                return;
+            }
             formData.append(key, String(value));
         });
         return formData;
+    }
+}
+
+export class SalesPaymentAllocationAPI extends BaseAPI<
+    SalesPaymentAllocation,
+    SalesPaymentAllocationCreateRequest,
+    Partial<SalesPaymentAllocationCreateRequest>
+> {
+    constructor() {
+        super('/customer/sales-payment-allocations/');
+    }
+
+    async listByOrder(orderId: number): Promise<PaginatedResponse<SalesPaymentAllocation>> {
+        return this.client.get<PaginatedResponse<SalesPaymentAllocation>>(this.basePath, {
+            sales_order: orderId.toString(),
+            page_size: '100',
+        });
     }
 }
 
@@ -305,4 +324,5 @@ export const customerAddressAPI = new CustomerAddressAPI();
 export const customerQuotationAPI = new CustomerQuotationAPI();
 export const salesOrderAPI = new SalesOrderAPI();
 export const salesOrderItemAPI = new SalesOrderItemAPI();
-export const salesOrderPaymentRecordAPI = new SalesOrderPaymentRecordAPI();
+export const salesPaymentAPI = new SalesPaymentAPI();
+export const salesPaymentAllocationAPI = new SalesPaymentAllocationAPI();

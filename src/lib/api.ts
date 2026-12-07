@@ -25,12 +25,14 @@ export {
     QuotationAPI,
     PurchaseOrderAPI,
     PurchaseOrderItemAPI,
-    PurchaseOrderPaymentRecordAPI,
+    PurchasePaymentAPI,
+    PurchasePaymentAllocationAPI,
     supplierAPI,
     quotationAPI,
     purchaseOrderAPI,
     purchaseOrderItemAPI,
-    purchaseOrderPaymentRecordAPI,
+    purchasePaymentAPI,
+    purchasePaymentAllocationAPI,
 } from './api/supplier';
 
 // 导出客户相关 API
@@ -40,13 +42,15 @@ export {
     CustomerQuotationAPI,
     SalesOrderAPI,
     SalesOrderItemAPI,
-    SalesOrderPaymentRecordAPI,
+    SalesPaymentAPI,
+    SalesPaymentAllocationAPI,
     customerAPI,
     customerAddressAPI,
     customerQuotationAPI,
     salesOrderAPI,
     salesOrderItemAPI,
-    salesOrderPaymentRecordAPI,
+    salesPaymentAPI,
+    salesPaymentAllocationAPI,
 } from './api/customer';
 
 // 导出产品相关 API

@@ -22,8 +22,10 @@ import type {
     PurchaseOrderSummary,
     ReceiveOrderRequest,
     PurchaseOrderPriority,
-    PurchaseOrderPaymentRecord,
-    PurchaseOrderPaymentRecordCreateRequest,
+    PurchasePayment,
+    PurchasePaymentCreateRequest,
+    PurchasePaymentAllocation,
+    PurchasePaymentAllocationCreateRequest,
 } from '$lib/index';
 import type { PaginatedResponse, QueryParams } from './base';
 
@@ -174,45 +176,41 @@ export class PurchaseOrderItemAPI extends BaseAPI<PurchaseOrderItem, unknown> {
 }
 
 
-// ========== Purchase Order Payment Record API ==========
+// ========== Purchase Payment API ==========
 
-export class PurchaseOrderPaymentRecordAPI extends BaseAPI<
-    PurchaseOrderPaymentRecord,
-    PurchaseOrderPaymentRecordCreateRequest,
-    Partial<PurchaseOrderPaymentRecordCreateRequest>
+export class PurchasePaymentAPI extends BaseAPI<
+    PurchasePayment,
+    PurchasePaymentCreateRequest,
+    Partial<PurchasePaymentCreateRequest>
 > {
     constructor() {
-        super('/supplier/purchase-order-payment-records/');
+        super('/supplier/purchase-payments/');
     }
 
-    async listByOrder(orderId: number): Promise<PaginatedResponse<PurchaseOrderPaymentRecord>> {
-        return this.client.get<PaginatedResponse<PurchaseOrderPaymentRecord>>(this.basePath, { purchase_order: orderId.toString() });
-    }
-
-    async listForManagement(params: QueryParams): Promise<PaginatedResponse<PurchaseOrderPaymentRecord>> {
-        return this.client.get<PaginatedResponse<PurchaseOrderPaymentRecord>>(
+    async listForManagement(params: QueryParams): Promise<PaginatedResponse<PurchasePayment>> {
+        return this.client.get<PaginatedResponse<PurchasePayment>>(
             this.basePath,
             this.buildQueryParams(params)
         );
     }
 
-    async create(data: PurchaseOrderPaymentRecordCreateRequest): Promise<PurchaseOrderPaymentRecord> {
-        return this.client.post<PurchaseOrderPaymentRecord>(this.basePath, this.toFormData(data), true);
+    async create(data: PurchasePaymentCreateRequest): Promise<PurchasePayment> {
+        return this.client.post<PurchasePayment>(this.basePath, this.toFormData(data), true);
     }
 
-    async update(id: number, data: Partial<PurchaseOrderPaymentRecordCreateRequest>): Promise<PurchaseOrderPaymentRecord> {
-        return this.client.put<PurchaseOrderPaymentRecord>(`${this.basePath}${id}/`, this.toFormData(data), true);
+    async update(id: number, data: Partial<PurchasePaymentCreateRequest>): Promise<PurchasePayment> {
+        return this.client.put<PurchasePayment>(`${this.basePath}${id}/`, this.toFormData(data), true);
     }
 
-    async patch(id: number, data: Partial<PurchaseOrderPaymentRecordCreateRequest>): Promise<PurchaseOrderPaymentRecord> {
-        return this.client.patch<PurchaseOrderPaymentRecord>(`${this.basePath}${id}/`, this.toFormData(data), true);
+    async patch(id: number, data: Partial<PurchasePaymentCreateRequest>): Promise<PurchasePayment> {
+        return this.client.patch<PurchasePayment>(`${this.basePath}${id}/`, this.toFormData(data), true);
     }
 
     async delete(id: number): Promise<void> {
         return this.client.delete(`${this.basePath}${id}/`);
     }
 
-    private toFormData(data: Partial<any>): FormData {
+    private toFormData(data: Partial<PurchasePaymentCreateRequest>): FormData {
         const formData = new FormData();
         Object.entries(data).forEach(([key, value]) => {
             if (value === undefined || value === null) return;
@@ -220,9 +218,30 @@ export class PurchaseOrderPaymentRecordAPI extends BaseAPI<
                 formData.append(key, value);
                 return;
             }
+            if (key === 'allocations') {
+                formData.append(key, JSON.stringify(value));
+                return;
+            }
             formData.append(key, String(value));
         });
         return formData;
+    }
+}
+
+export class PurchasePaymentAllocationAPI extends BaseAPI<
+    PurchasePaymentAllocation,
+    PurchasePaymentAllocationCreateRequest,
+    Partial<PurchasePaymentAllocationCreateRequest>
+> {
+    constructor() {
+        super('/supplier/purchase-payment-allocations/');
+    }
+
+    async listByOrder(orderId: number): Promise<PaginatedResponse<PurchasePaymentAllocation>> {
+        return this.client.get<PaginatedResponse<PurchasePaymentAllocation>>(this.basePath, {
+            purchase_order: orderId.toString(),
+            page_size: '100',
+        });
     }
 }
 
@@ -232,4 +251,5 @@ export const supplierAPI = new SupplierAPI();
 export const quotationAPI = new QuotationAPI();
 export const purchaseOrderAPI = new PurchaseOrderAPI();
 export const purchaseOrderItemAPI = new PurchaseOrderItemAPI();
-export const purchaseOrderPaymentRecordAPI = new PurchaseOrderPaymentRecordAPI();
+export const purchasePaymentAPI = new PurchasePaymentAPI();
+export const purchasePaymentAllocationAPI = new PurchasePaymentAllocationAPI();

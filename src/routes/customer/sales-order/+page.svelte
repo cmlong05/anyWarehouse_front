@@ -14,7 +14,8 @@
     import type { SalesOrderBrief, CustomerBrief } from '$lib';
     import { useOrderList, ORDER_STATUS_OPTIONS, PRIORITY_OPTIONS } from '$lib/composables/useOrderList.svelte';
     import { sortByKey, toggleSortKey } from '$lib/utils/sort';
-    import { DataTable, DateInput, Pagination, FilterPanel, FormSelect, FormInput } from '$lib/components/ui';
+    import { DataTable, DateInput, Pagination, FilterPanel, FormField, FormSelect, FormInput } from '$lib/components/ui';
+    import Svelecte from 'svelecte';
     import { PageContainer } from '$lib/components/layout';
 	import { Alert } from '$lib/components';
 
@@ -65,10 +66,9 @@
     }
     
     // 客户选项
-    const customerOptions = $derived([
-        { value: '', label: '全部客户' },
-        ...customers.map(c => ({ value: c.id.toString(), label: c.name }))
-    ]);
+    const customerOptions = $derived(
+        customers.map(c => ({ value: c.id.toString(), label: c.name }))
+    );
     
     let sortKey = $state<keyof SalesOrderBrief>('order_date');
     let sortDirection = $state<'asc' | 'desc'>('desc');
@@ -226,13 +226,26 @@
             onchange={(v) => { orderList.filters.priority = v; orderList.applyFilters(); }}
         />
 
-        <FormSelect
-            label="客户"
-            name="customer"
-            options={customerOptions}
-            value={orderList.filters.customer_id || ''}
-            onchange={(v) => { orderList.filters.customer_id = v; orderList.applyFilters(); }}
-        />
+        <FormField label="客户" for="sales-order-customer">
+            <div class="min-w-[190px]">
+                <Svelecte
+                    inputId="sales-order-customer"
+                    options={customerOptions}
+                    value={orderList.filters.customer_id || null}
+                    valueAsObject={false}
+                    emitValues={true}
+                    valueField="value"
+                    labelField="label"
+                    placeholder="全部客户"
+                    searchable={true}
+                    clearable={true}
+                    onChange={(value: unknown) => {
+                        orderList.filters.customer_id = value ? String(value) : '';
+                        orderList.applyFilters();
+                    }}
+                />
+            </div>
+        </FormField>
         
         <FormSelect
             label="状态"

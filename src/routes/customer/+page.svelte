@@ -6,8 +6,9 @@
     import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { customerAPI } from '$lib/api';
+    import { config } from '$lib/config';
     import type { Customer } from '$lib/schemas';
-    import { DataTable, FilterPanel, FormInput, Pagination } from '$lib/components/ui';
+    import { DataTable, FilterPanel, Pagination } from '$lib/components/ui';
     import FormField from '$lib/components/ui/FormField.svelte';
     import Svelecte from 'svelecte';
     import { sortByKey, toggleSortKey } from '$lib/utils/sort';
@@ -18,7 +19,7 @@
     let customers = $state<Customer[]>([]);
     let loading = $state(true);
     let error = $state('');
-    let searchQuery = $state('');
+    let selectedCustomerId = $state<number | null>(null);
     // 等级筛选：多选，默认不选中"临时客户"
     let levelFilter = $state<any[]>(['VIP', 'NORMAL']);
     let statusFilter = $state<any[]>(['ACTIVE']);
@@ -60,6 +61,19 @@
     const statusFilterActive = $derived(
         statusFilter.length > 0 && statusFilter.length < statusOptions.length
     );
+
+    const customerSearchUrl = $derived(
+        `${config.API_BASE_URL}/customer/customer/?search=[query]&page_size=20`
+    );
+
+    function toCustomerOptions(json: unknown): { value: number; label: string }[] {
+        const payload = json as Customer[] | { results?: Customer[] };
+        const rows = Array.isArray(payload) ? payload : payload?.results ?? [];
+        return rows.map((customer) => ({
+            value: customer.id,
+            label: customer.code ? `${customer.code} · ${customer.name}` : customer.name
+        }));
+    }
     
     // 等级徽章样式
     function getLevelClass(level: string): string {
@@ -76,7 +90,7 @@
         error = '';
         try {
             const params: {
-                search?: string;
+                ids?: string;
                 level?: string;
                 status?: string;
                 page: number;
@@ -85,7 +99,7 @@
                 page: currentPage,
                 page_size: pageSize,
             };
-            if (searchQuery) params.search = searchQuery;
+            if (selectedCustomerId !== null) params.ids = String(selectedCustomerId);
             if (levelFilter.length > 0 && levelFilter.length < levelOptions.length) {
                 const levels = levelFilter.map(v => typeof v === 'string' ? v : (v && v.value) ? v.value : undefined).filter(Boolean);
                 if (levels.length) params.level = levels.join(',');
@@ -119,7 +133,7 @@
     }
     
     function resetFilters() {
-        searchQuery = '';
+        selectedCustomerId = null;
         levelFilter = ['VIP', 'NORMAL'];
         statusFilter = ['ACTIVE'];
         currentPage = 1;
@@ -166,13 +180,25 @@
     
     <!-- 筛选区域 -->
     <FilterPanel onReset={resetFilters}>
-        <FormInput
-            label="搜索"
-            name="search"
-            value={searchQuery}
-            placeholder="搜索客户编号、名称、联系人..."
-            onchange={(v) => { searchQuery = v; applyFilters(); }}
-        />
+        <FormField label="搜索" for="customer-search">
+            <div class="min-w-[240px]">
+                <Svelecte
+                    inputId="customer-search"
+                    bind:value={selectedCustomerId}
+                    valueAsObject={false}
+                    emitValues={true}
+                    valueField="value"
+                    labelField="label"
+                    placeholder="搜索客户编号、名称、联系人..."
+                    searchable={true}
+                    clearable={true}
+                    minQuery={1}
+                    fetch={customerSearchUrl}
+                    fetchCallback={toCustomerOptions}
+                    onChange={applyFilters}
+                />
+            </div>
+        </FormField>
         
         <FormField label="等级" for="level-filter">
             <div class="min-w-[180px]">
@@ -216,8 +242,8 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
-            <p class="text-gray-500 mb-4">{searchQuery || levelFilterActive || statusFilterActive ? '没有找到匹配的客户' : '暂无客户'}</p>
-            {#if !searchQuery && !levelFilterActive && !statusFilterActive}
+            <p class="text-gray-500 mb-4">{selectedCustomerId !== null || levelFilterActive || statusFilterActive ? '没有找到匹配的客户' : '暂无客户'}</p>
+            {#if selectedCustomerId === null && !levelFilterActive && !statusFilterActive}
                 <button
                     type="button"
                     class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
@@ -245,7 +271,7 @@
             onHeaderClick={(key) => toggleSort(key as keyof Customer)}
             sortKey={sortKey as string}
             {sortDirection}
-            emptyText={searchQuery || levelFilterActive || statusFilter ? '没有找到匹配的客户' : '暂无客户'}
+            emptyText={selectedCustomerId !== null || levelFilterActive || statusFilter ? '没有找到匹配的客户' : '暂无客户'}
         >
             {#snippet cellRender({ item, column, value }: { item: Customer; column: { key: string }; value: unknown })}
                 {#if column.key === 'code'}

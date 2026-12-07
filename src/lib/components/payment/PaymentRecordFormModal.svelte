@@ -1,28 +1,36 @@
 <script lang="ts">
     import { superForm } from 'sveltekit-superforms';
     import { zod4Client } from 'sveltekit-superforms/adapters';
+    import Svelecte from 'svelecte';
     import { BaseModal } from '$lib/components/modal';
-    import { DateInput, FormInput, FormSelect } from '$lib/components/ui';
+    import { DateInput, FormField, FormInput, FormSelect, NumberStepper } from '$lib/components/ui';
     import {
         purchaseOrderAPI,
-        purchaseOrderPaymentRecordAPI,
+        purchasePaymentAPI,
         salesOrderAPI,
-        salesOrderPaymentRecordAPI
+        salesPaymentAPI
     } from '$lib/api';
     import type {
         PurchaseOrderBrief,
-        PurchaseOrderPaymentRecord,
+        PurchasePayment,
         SalesOrderBrief,
-        SalesOrderPaymentRecord
+        SalesPayment
     } from '$lib';
     import {
+        getAllocationTotalError,
         getPaymentAmountError,
         type PaymentManagementMode
     } from '$lib/payment/management';
     import { paymentRecordFormSchema } from '$lib/schemas';
+    import { safeParseFloat } from '$lib/utils';
     import type { ModalCloseReason } from '$lib/modal/types';
 
-    type PaymentRecord = SalesOrderPaymentRecord | PurchaseOrderPaymentRecord;
+    type Payment = SalesPayment | PurchasePayment;
+    type AllocationRow = {
+        key: number;
+        orderId: string;
+        amount: number | null;
+    };
     type OrderOption = {
         id: number;
         order_number: string;
@@ -33,13 +41,24 @@
         name: string;
         code?: string;
     };
+    /** 订单页复用弹窗时锁定客户/供应商与订单，金额优先分摊到该订单。 */
+    type FixedOrder = {
+        partnerId: number;
+        partnerName?: string;
+        orderId: number;
+        orderNumber?: string;
+        currency?: string;
+        /** 订单剩余未收/未付金额；分摊最多到此金额，超出部分保留为未分配余额。 */
+        remainingAmount?: number;
+    };
 
     interface Props {
         open: boolean;
         mode: PaymentManagementMode;
-        record?: PaymentRecord | null;
+        record?: Payment | null;
         partners: PartnerOption[];
         initialPartnerId?: string;
+        fixedOrder?: FixedOrder | null;
         onClose: () => void;
         onSaved: () => Promise<void>;
     }
@@ -50,9 +69,12 @@
         record = null,
         partners,
         initialPartnerId = '',
+        fixedOrder = null,
         onClose,
         onSaved
     }: Props = $props();
+
+    const isFixedOrder = $derived(Boolean(fixedOrder));
 
     const copy = $derived(
         mode === 'receivable'
@@ -61,14 +83,16 @@
                   partnerLabel: '客户',
                   partnerPlaceholder: '请选择客户',
                   orderLabel: '销售订单',
-                  orderPlaceholder: '请选择销售订单'
+                  orderPlaceholder: '请选择销售订单',
+                  remainingLabel: '未收'
               }
             : {
                   noun: '付款',
                   partnerLabel: '供应商',
                   partnerPlaceholder: '请选择供应商',
                   orderLabel: '采购订单',
-                  orderPlaceholder: '请选择采购订单'
+                  orderPlaceholder: '请选择采购订单',
+                  remainingLabel: '未付'
               }
     );
 
@@ -79,22 +103,42 @@
             .slice(0, 10);
     }
 
-    function getRecordOrderId(record: PaymentRecord | null): number | null {
-        if (!record) return null;
-        return 'sales_order' in record ? record.sales_order : record.purchase_order;
+    function getRecordPartnerId(record: Payment | null): string {
+        if (!record) return initialPartnerId;
+        return String('customer' in record ? record.customer : record.supplier);
     }
 
-    function getRecordPartnerId(record: PaymentRecord | null): string {
-        if (!record) return initialPartnerId;
+    function getRecordOrderId(allocation: Payment['allocations'][number]): string {
         return String(
-            'customer_id' in record ? record.customer_id : record.supplier_id
+            'sales_order' in allocation ? allocation.sales_order : allocation.purchase_order
         );
+    }
+
+    function parsePartnerId(value: unknown): string {
+        if (value === null || value === undefined) return '';
+        if (typeof value === 'object') {
+            const nested = (value as { value?: unknown }).value;
+            return nested === null || nested === undefined ? '' : String(nested);
+        }
+        return String(value);
+    }
+
+    let nextRowKey = 1;
+
+    function buildInitialRows(payment: Payment | null): AllocationRow[] {
+        if (!payment) return [];
+        return payment.allocations.map((allocation) => ({
+            key: nextRowKey++,
+            orderId: getRecordOrderId(allocation),
+            amount: safeParseFloat(allocation.amount)
+        }));
     }
 
     function createInitialForm() {
         return {
-            partnerId: getRecordPartnerId(record),
-            orderId: getRecordOrderId(record)?.toString() ?? '',
+            partnerId: fixedOrder
+                ? String(fixedOrder.partnerId)
+                : getRecordPartnerId(record),
             receivedDate: record?.received_date ?? getTodayLocalDate(),
             amount: record?.amount ?? '',
             paymentMethod: record?.payment_method ?? '',
@@ -110,10 +154,13 @@
     });
 
     let orders = $state<OrderOption[]>([]);
+    let rows = $state<AllocationRow[]>([]);
+    let orderSearch = $state('');
     let loadingOrders = $state(false);
     let saving = $state(false);
     let submitError = $state('');
     let amountError = $state('');
+    let allocationError = $state('');
     let attachment = $state<File | null>(null);
 
     const partnerOptions = $derived.by(() => {
@@ -125,20 +172,55 @@
             options.unshift({
                 value: getRecordPartnerId(record),
                 label:
-                    'customer_name' in record
-                        ? record.customer_name
-                        : record.supplier_name
+                    'customer_name' in record ? record.customer_name : record.supplier_name
             });
         }
         return options;
     });
 
-    const orderOptions = $derived(
-        orders.map((order) => ({
-            value: String(order.id),
-            label: `${order.order_number} · ${order.currency}`
-        }))
+    const allocatedTotal = $derived(
+        rows.reduce((totalCents, row) => {
+            const value = row.amount ?? 0;
+            return Number.isFinite(value) ? totalCents + Math.round(value * 100) : totalCents;
+        }, 0) / 100
     );
+
+    const paymentAmount = $derived(Number($form.amount));
+    const unallocatedTotal = $derived(paymentAmount - allocatedTotal);
+
+    function formatAmount(value: number): string {
+        return Number.isFinite(value) ? value.toFixed(2) : '-';
+    }
+
+    // 编辑旧单据时，已分摊的订单可能不在前 100 条订单里，补进选项避免下拉框显示为空。
+    const recordOrderOptions = $derived.by((): OrderOption[] => {
+        if (!record || $form.partnerId !== getRecordPartnerId(record)) return [];
+        const known = new Set(orders.map((order) => order.id));
+        return record.allocations
+            .map((allocation) => ({
+                id:
+                    'sales_order' in allocation
+                        ? allocation.sales_order
+                        : allocation.purchase_order,
+                order_number: allocation.order_number,
+                currency: allocation.currency || 'CNY'
+            }))
+            .filter((order) => !known.has(order.id));
+    });
+
+    const selectableOrders = $derived([...orders, ...recordOrderOptions]);
+
+    function orderOptionsFor(rowKey: number) {
+        const selected = new Set(
+            rows.filter((row) => row.key !== rowKey && row.orderId).map((row) => row.orderId)
+        );
+        return selectableOrders
+            .filter((order) => !selected.has(String(order.id)))
+            .map((order) => ({
+                value: String(order.id),
+                label: `${order.order_number} · ${order.currency}`
+            }));
+    }
 
     function setField<K extends keyof ReturnType<typeof createInitialForm>>(
         key: K,
@@ -147,18 +229,42 @@
         form.update((current) => ({ ...current, [key]: value }));
     }
 
-    function getRecordOrderOption(): OrderOption | null {
-        if (!record) return null;
-        const orderId = getRecordOrderId(record);
-        if (!orderId) return null;
-        return {
-            id: orderId,
-            order_number: record.order_number,
-            currency: record.currency
-        };
+    function addRow() {
+        allocationError = '';
+        rows = [...rows, { key: nextRowKey++, orderId: '', amount: null }];
     }
 
-    async function loadOrders(partnerId: string) {
+    function removeRow(key: number) {
+        allocationError = '';
+        rows = rows.filter((row) => row.key !== key);
+    }
+
+    function updateRow(key: number, patch: Partial<Omit<AllocationRow, 'key'>>) {
+        allocationError = '';
+        rows = rows.map((row) => (row.key === key ? { ...row, ...patch } : row));
+    }
+
+    /** 固定订单模式：收款为正时最多分摊到订单剩余金额，超出部分保留为未分配余额。 */
+    function getFixedAllocationAmount(amount: number): number {
+        if (!fixedOrder || amount <= 0) return amount;
+        const remaining = fixedOrder.remainingAmount;
+        if (remaining === undefined || !Number.isFinite(remaining)) return amount;
+        return Math.round(Math.min(amount, Math.max(remaining, 0)) * 100) / 100;
+    }
+
+    function getSelectedCurrency(): string | undefined {
+        if (fixedOrder) return fixedOrder.currency || undefined;
+        for (const row of rows) {
+            if (!row.orderId) continue;
+            const order = selectableOrders.find(
+                (candidate) => candidate.id === Number(row.orderId)
+            );
+            if (order?.currency) return order.currency;
+        }
+        return undefined;
+    }
+
+    async function loadOrders(partnerId: string, search = '') {
         if (!partnerId) {
             orders = [];
             return;
@@ -170,31 +276,34 @@
             if (mode === 'receivable') {
                 const response = await salesOrderAPI.listBrief({
                     customer_id: Number(partnerId),
+                    order_number: search || undefined,
                     page_size: 100
                 });
                 result = response.results;
             } else {
                 const response = await purchaseOrderAPI.listBrief({
                     supplier_id: Number(partnerId),
+                    order_number: search || undefined,
                     page_size: 100
                 });
                 result = response.results;
             }
 
-            orders = result.map((order) => ({
-                id: order.id,
-                order_number: order.order_number,
-                currency: order.currency || 'CNY'
-            }));
-
-            const recordOrder = getRecordOrderOption();
-            if (
-                recordOrder &&
-                getRecordPartnerId(record) === partnerId &&
-                !orders.some((order) => order.id === recordOrder.id)
-            ) {
-                orders = [recordOrder, ...orders];
+            // 保留当前已选中的订单，避免搜索后下拉框变空。
+            const keepIds = new Set(rows.map((row) => row.orderId).filter(Boolean));
+            const merged = new Map(
+                orders
+                    .filter((order) => keepIds.has(String(order.id)))
+                    .map((order) => [order.id, order])
+            );
+            for (const order of result) {
+                merged.set(order.id, {
+                    id: order.id,
+                    order_number: order.order_number,
+                    currency: order.currency || 'CNY'
+                });
             }
+            orders = [...merged.values()];
         } catch (error) {
             submitError =
                 error instanceof Error ? error.message : `${copy.orderLabel}加载失败`;
@@ -204,13 +313,16 @@
         }
     }
 
+    async function searchOrders() {
+        await loadOrders($form.partnerId, orderSearch.trim());
+    }
+
     async function handlePartnerChange(partnerId: string) {
         submitError = '';
-        form.update((current) => ({
-            ...current,
-            partnerId,
-            orderId: ''
-        }));
+        allocationError = '';
+        orderSearch = '';
+        form.update((current) => ({ ...current, partnerId }));
+        rows = [];
         await loadOrders(partnerId);
     }
 
@@ -219,11 +331,30 @@
         attachment = target.files?.[0] ?? null;
     }
 
+    function validateAllocations(): string | null {
+        if (fixedOrder) return null;
+        const seen = new Set<string>();
+        for (const row of rows) {
+            const value = row.amount;
+            if (!row.orderId) return `请为每笔分摊选择${copy.orderLabel}`;
+            if (value === null || !Number.isFinite(value) || value === 0) {
+                return '分摊金额必须为非零数字';
+            }
+            if (Math.sign(value) !== Math.sign(paymentAmount)) {
+                return `分摊金额需与${copy.noun}金额同号`;
+            }
+            if (seen.has(row.orderId)) return '同一订单只能有一条分摊';
+            seen.add(row.orderId);
+        }
+        return getAllocationTotalError(paymentAmount, allocatedTotal);
+    }
+
     async function save() {
         if (saving || loadingOrders) return;
 
         submitError = '';
         amountError = '';
+        allocationError = '';
 
         const validation = await validateForm({ update: true });
         if (!validation.valid) return;
@@ -235,47 +366,84 @@
             return;
         }
 
-        const orderId = Number($form.orderId);
-        const selectedOrder = orders.find((order) => order.id === orderId);
-        const currency = selectedOrder?.currency || record?.currency || 'CNY';
-        const commonPayload = {
+        if (rows.length > 0 && amount === 0) {
+            amountError = `${copy.noun}金额不能为 0`;
+            return;
+        }
+
+        const rowsValidationError = validateAllocations();
+        if (rowsValidationError) {
+            allocationError = rowsValidationError;
+            return;
+        }
+
+        const currency = getSelectedCurrency();
+        const fixedAllocationAmount = fixedOrder
+            ? getFixedAllocationAmount(amount)
+            : amount;
+        const common = {
             received_date: $form.receivedDate,
             amount,
-            currency,
             payment_method: $form.paymentMethod.trim(),
             reference_number: $form.referenceNumber.trim(),
             notes: $form.notes.trim(),
-            ...(attachment ? { attachment } : {})
+            ...(attachment ? { attachment } : {}),
+            ...(currency ? { currency } : {})
         };
 
         saving = true;
         try {
             if (mode === 'receivable') {
                 const payload = {
-                    sales_order: orderId,
-                    ...commonPayload
+                    customer: Number($form.partnerId),
+                    ...common,
+                    allocations: fixedOrder
+                        ? fixedAllocationAmount === 0
+                            ? []
+                            : [
+                                  {
+                                      sales_order: fixedOrder.orderId,
+                                      amount: fixedAllocationAmount
+                                  }
+                              ]
+                        : rows.map((row) => ({
+                              sales_order: Number(row.orderId),
+                              amount: row.amount as number
+                          }))
                 };
                 if (record) {
-                    await salesOrderPaymentRecordAPI.patch(record.id, payload);
+                    await salesPaymentAPI.patch(record.id, payload);
                 } else {
-                    await salesOrderPaymentRecordAPI.create(payload);
+                    await salesPaymentAPI.create(payload);
                 }
             } else {
                 const payload = {
-                    purchase_order: orderId,
-                    ...commonPayload
+                    supplier: Number($form.partnerId),
+                    ...common,
+                    allocations: fixedOrder
+                        ? fixedAllocationAmount === 0
+                            ? []
+                            : [
+                                  {
+                                      purchase_order: fixedOrder.orderId,
+                                      amount: fixedAllocationAmount
+                                  }
+                              ]
+                        : rows.map((row) => ({
+                              purchase_order: Number(row.orderId),
+                              amount: row.amount as number
+                          }))
                 };
                 if (record) {
-                    await purchaseOrderPaymentRecordAPI.patch(record.id, payload);
+                    await purchasePaymentAPI.patch(record.id, payload);
                 } else {
-                    await purchaseOrderPaymentRecordAPI.create(payload);
+                    await purchasePaymentAPI.create(payload);
                 }
             }
             await onSaved();
             onClose();
         } catch (error) {
-            submitError =
-                error instanceof Error ? error.message : `保存${copy.noun}记录失败`;
+            submitError = error instanceof Error ? error.message : `保存${copy.noun}记录失败`;
         } finally {
             saving = false;
         }
@@ -285,10 +453,24 @@
         if (!open) return;
         const initialForm = createInitialForm();
         reset({ data: initialForm, keepMessage: true });
+        rows = buildInitialRows(record);
+        orderSearch = '';
         attachment = null;
         submitError = '';
         amountError = '';
-        void loadOrders(initialForm.partnerId);
+        allocationError = '';
+        if (fixedOrder) {
+            loadingOrders = false;
+            orders = [
+                {
+                    id: fixedOrder.orderId,
+                    order_number: fixedOrder.orderNumber || `#${fixedOrder.orderId}`,
+                    currency: fixedOrder.currency || 'CNY'
+                }
+            ];
+        } else {
+            void loadOrders(initialForm.partnerId);
+        }
     });
 
     function handleClose(reason: ModalCloseReason) {
@@ -298,9 +480,11 @@
 
 <BaseModal
     {open}
-    title={`${record ? '编辑' : '新增'}${copy.noun}记录`}
-    description={`记录${copy.partnerLabel}订单的一笔${copy.noun}，保存后订单状态会自动重算。`}
-    size="lg"
+    title={`${record ? '编辑' : '新增'}${copy.noun}单`}
+    description={isFixedOrder
+        ? `本笔${copy.noun}优先关联当前订单，最多不超过订单${copy.remainingLabel}金额，超出部分保留为预${copy.noun}余额。`
+        : `一张${copy.noun}单可以分摊到多张订单，未分摊部分保留为预${copy.noun}余额。`}
+    size="xl"
     busy={saving}
     onClose={handleClose}
 >
@@ -318,27 +502,44 @@
         {/if}
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormSelect
-                label={copy.partnerLabel}
-                name="payment-partner"
-                required
-                value={$form.partnerId}
-                options={partnerOptions}
-                placeholder={copy.partnerPlaceholder}
-                error={$errors.partnerId?.[0]}
-                onchange={(value) => void handlePartnerChange(value)}
-            />
-            <FormSelect
-                label={copy.orderLabel}
-                name="payment-order"
-                required
-                value={$form.orderId}
-                options={orderOptions}
-                placeholder={loadingOrders ? '正在加载订单...' : copy.orderPlaceholder}
-                disabled={loadingOrders || !$form.partnerId}
-                error={$errors.orderId?.[0]}
-                onchange={(value) => setField('orderId', value)}
-            />
+            {#if fixedOrder}
+                <FormField label={copy.partnerLabel} for="payment-partner" required>
+                    <div
+                        id="payment-partner"
+                        class="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+                    >
+                        {fixedOrder.partnerName ||
+                            `${copy.partnerLabel} #${fixedOrder.partnerId}`}
+                    </div>
+                </FormField>
+            {:else}
+                <FormField
+                    label={copy.partnerLabel}
+                    for="payment-partner"
+                    required
+                    error={$errors.partnerId?.[0]}
+                >
+                    <Svelecte
+                        inputId="payment-partner"
+                        name="payment-partner"
+                        options={partnerOptions}
+                        value={$form.partnerId === '' ? null : Number($form.partnerId)}
+                        valueField="value"
+                        labelField="label"
+                        emitValues={true}
+                        valueAsObject={false}
+                        placeholder={copy.partnerPlaceholder}
+                        searchable={true}
+                        clearable={false}
+                        class="svelecte-control"
+                        onChange={(value: unknown) => {
+                            const partnerId = parsePartnerId(value);
+                            if (partnerId === $form.partnerId) return;
+                            void handlePartnerChange(partnerId);
+                        }}
+                    />
+                </FormField>
+            {/if}
             <DateInput
                 label={`${copy.noun}日期`}
                 name="payment-date"
@@ -347,21 +548,29 @@
                 error={$errors.receivedDate?.[0]}
                 oninput={(value) => setField('receivedDate', value)}
             />
-            <FormInput
+            <FormField
                 label={`${copy.noun}金额`}
-                name="payment-amount"
-                type="number"
+                for="payment-amount"
                 required
-                value={$form.amount}
-                step={0.01}
-                min={mode === 'payable' ? 0.01 : undefined}
-                placeholder={mode === 'receivable' ? '支持负数退款' : '0.00'}
                 error={amountError || $errors.amount?.[0]}
-                oninput={(value) => {
-                    amountError = '';
-                    setField('amount', value);
-                }}
-            />
+            >
+                <NumberStepper
+                    id="payment-amount"
+                    name="payment-amount"
+                    value={$form.amount === '' ? null : Number($form.amount)}
+                    min={-9999999999.99}
+                    max={9999999999.99}
+                    step={0.01}
+                    decimalPlaces={2}
+                    placeholder="支持负数退款"
+                    size="form"
+                    onchange={(value) => {
+                        amountError = '';
+                        allocationError = '';
+                        setField('amount', value === null || value === undefined ? '' : String(value));
+                    }}
+                />
+            </FormField>
             <FormInput
                 label={`${copy.noun}方式`}
                 name="payment-method"
@@ -379,6 +588,136 @@
                 oninput={(value) => setField('referenceNumber', value)}
             />
         </div>
+
+        {#if fixedOrder}
+            <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <h4 class="text-sm font-semibold text-gray-900">分摊订单</h4>
+                <p class="mt-1 text-sm text-gray-600">
+                    {#if paymentAmount > 0 && fixedOrder.remainingAmount !== undefined}
+                        本笔{copy.noun}最多关联订单{copy.remainingLabel}金额
+                        <strong class="text-gray-900"
+                            >{formatAmount(Math.max(fixedOrder.remainingAmount, 0))}
+                            {fixedOrder.currency || ''}</strong
+                        >
+                        到订单
+                        <strong class="text-gray-900"
+                            >{fixedOrder.orderNumber || `#${fixedOrder.orderId}`}</strong
+                        >，超出部分保留为预{copy.noun}余额。
+                    {:else}
+                        本笔{copy.noun}将关联到订单
+                        <strong class="text-gray-900"
+                            >{fixedOrder.orderNumber || `#${fixedOrder.orderId}`}</strong
+                        >
+                        {#if fixedOrder.currency}· {fixedOrder.currency}{/if}。
+                    {/if}
+                </p>
+            </div>
+        {:else}
+        <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h4 class="text-sm font-semibold text-gray-900">分摊订单</h4>
+                    <p class="text-xs text-gray-500">可留空保存为预{copy.noun}；同一订单只能分摊一次。</p>
+                </div>
+                <button
+                    type="button"
+                    class="self-start rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    onclick={addRow}
+                    disabled={!$form.partnerId || loadingOrders}
+                >
+                    + 添加分摊
+                </button>
+            </div>
+
+            <div class="mb-3 flex gap-2">
+                <input
+                    type="text"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    placeholder={`按${copy.orderLabel}号搜索（可查找前 100 条之外的订单）`}
+                    bind:value={orderSearch}
+                    disabled={!$form.partnerId || loadingOrders}
+                    onkeydown={(event) => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            void searchOrders();
+                        }
+                    }}
+                />
+                <button
+                    type="button"
+                    class="shrink-0 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    onclick={() => void searchOrders()}
+                    disabled={!$form.partnerId || loadingOrders}
+                >
+                    搜索
+                </button>
+            </div>
+
+            {#if loadingOrders}
+                <p class="text-sm text-gray-500">正在加载{copy.orderLabel}...</p>
+            {:else if rows.length === 0}
+                <p class="rounded-lg border border-dashed border-gray-300 bg-white px-4 py-6 text-center text-sm text-gray-500">
+                    暂无分摊，整笔{copy.noun}将作为预{copy.noun}余额保留。
+                </p>
+            {:else}
+                <div class="space-y-2">
+                    {#each rows as row (row.key)}
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_170px_auto] sm:items-end">
+                            <FormSelect
+                                label={copy.orderLabel}
+                                name={`allocation-order-${row.key}`}
+                                options={orderOptionsFor(row.key)}
+                                value={row.orderId}
+                                placeholder={copy.orderPlaceholder}
+                                onchange={(value) => updateRow(row.key, { orderId: value })}
+                            />
+                            <FormField
+                                label="分摊金额"
+                                for={`allocation-amount-${row.key}`}
+                            >
+                                <NumberStepper
+                                    id={`allocation-amount-${row.key}`}
+                                    name={`allocation-amount-${row.key}`}
+                                    bind:value={row.amount}
+                                    min={-9999999999.99}
+                                    max={9999999999.99}
+                                    step={0.01}
+                                    decimalPlaces={2}
+                                    placeholder="0.00"
+                                    size="form"
+                                />
+                            </FormField>
+                            <button
+                                type="button"
+                                class="self-end rounded-lg border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                                onclick={() => removeRow(row.key)}
+                            >
+                                移除
+                            </button>
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+
+            {#if allocationError}
+                <p class="mt-2 text-xs text-red-600">{allocationError}</p>
+            {/if}
+
+            <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
+                <span>{copy.noun}金额：<strong class="text-gray-900">{formatAmount(paymentAmount)}</strong></span>
+                <span>已分摊：<strong class="text-gray-900">{formatAmount(allocatedTotal)}</strong></span>
+                <span>
+                    未分配：
+                    <strong
+                        class:text-red-600={Number.isFinite(unallocatedTotal) && unallocatedTotal !== 0}
+                        class:text-gray-900={!Number.isFinite(unallocatedTotal) || unallocatedTotal === 0}
+                    >
+                        {formatAmount(unallocatedTotal)}
+                    </strong>
+                </span>
+            </div>
+        </div>
+        {/if}
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
@@ -416,7 +755,7 @@
                     onchange={handleAttachmentChange}
                 />
                 <p class="mt-2 text-xs text-gray-500">
-                    每条记录支持一个文件；编辑时不上传新文件会保留原附件。
+                    每张单据支持一个文件；编辑时不上传新文件会保留原附件。
                 </p>
                 {#if attachment}
                     <p class="mt-2 truncate text-xs text-gray-700">📎 {attachment.name}</p>
