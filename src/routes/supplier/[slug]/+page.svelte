@@ -7,11 +7,11 @@
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import { supplierAPI } from '$lib/api';
-    import type { PurchaseOrderBrief, Supplier, QuotationBrief } from '$lib';
+    import type { PurchaseOrderBrief, Supplier, QuotationBrief, SupplierOrderSummary } from '$lib';
 	import { Alert, Loading } from '$lib/components';
 	import { Breadcrumb } from '$lib/components';
     import { PageContainer } from '$lib/components/layout';
-    import { PartnerDetailHeader, OrdersSection, QuotationsSection } from '$lib/components/partner';
+    import { PartnerDetailHeader, OrderAmountSummary, OrdersSection, QuotationsSection } from '$lib/components/partner';
     import { getPurchaseStatusClass as getOrderStatusClass, getPurchaseStatusLabel as getStatusLabel, getPurchasePaymentStatusLabel } from '$lib/utils/orderBadges';
 
     let supplierId = $derived(parseInt(page.params.slug || '0'));
@@ -22,6 +22,8 @@
     let recentOrders = $state<PurchaseOrderBrief[]>([]);
     let quotationsLoading = $state(true);
     let ordersLoading = $state(true);
+    let orderSummary = $state<SupplierOrderSummary | null>(null);
+    let summaryLoading = $state(true);
     let error = $state('');
     let quotationQuantities = $state<Record<number, number | null>>({});
     
@@ -63,6 +65,18 @@
             logger.error('加载最近订单失败:', err);
         } finally {
             ordersLoading = false;
+        }
+    }
+
+    async function loadOrderSummary() {
+        if (!supplier) return;
+        summaryLoading = true;
+        try {
+            orderSummary = await supplierAPI.getOrderSummary(supplier.id);
+        } catch (err) {
+            logger.error('加载采购金额汇总失败:', err);
+        } finally {
+            summaryLoading = false;
         }
     }
     
@@ -117,6 +131,7 @@
         if (supplier) {
             loadQuotations();
             loadRecentOrders();
+            loadOrderSummary();
         }
     });
 </script>
@@ -190,7 +205,14 @@
             </div>
         </div>
     </div>
-    
+
+    <OrderAmountSummary
+        summary={orderSummary}
+        loading={summaryLoading}
+        title="采购金额汇总"
+        totalLabel="总采购金额"
+    />
+
     <OrdersSection
         title="最近采购订单"
         orders={recentOrders}

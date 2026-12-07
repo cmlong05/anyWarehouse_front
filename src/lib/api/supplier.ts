@@ -8,6 +8,7 @@ import type {
     SupplierBrief, 
     SupplierCreateRequest,
     SupplierWithQuotations,
+    SupplierOrderSummary,
     Quotation,
     QuotationBrief,
     QuotationCreateRequest,
@@ -56,6 +57,11 @@ export class SupplierAPI extends BaseAPI<Supplier, SupplierCreateRequest> {
     /** 获取供应商最近的采购订单 */
     async getRecentOrders(id: number): Promise<{ count: number; orders: PurchaseOrderBrief[] }> {
         return this.client.get<{ count: number; orders: PurchaseOrderBrief[] }>(`${this.basePath}${id}/recent_orders/`);
+    }
+
+    /** 获取供应商采购订单金额汇总（正式订单口径） */
+    async getOrderSummary(id: number): Promise<SupplierOrderSummary> {
+        return this.client.get<SupplierOrderSummary>(`${this.basePath}${id}/order_summary/`);
     }
 }
 

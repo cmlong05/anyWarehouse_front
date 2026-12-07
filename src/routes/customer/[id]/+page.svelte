@@ -5,11 +5,11 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
     import { customerAPI } from '$lib/api';
-    import type { Customer, CustomerQuotationBrief } from '$lib';
+    import type { Customer, CustomerQuotationBrief, CustomerOrderSummary } from '$lib';
     import { usePartnerDetail, PARTNER_STATUS_LABELS, PARTNER_LEVEL_LABELS } from '$lib/composables/usePartnerDetail.svelte';
     import { Alert } from '$lib/components';
     import { Breadcrumb, ConfirmModal } from '$lib/components';
-    import { PartnerDetailHeader, PartnerInfoCard, OrdersSection, QuotationsSection } from '$lib/components/partner';
+    import { PartnerDetailHeader, PartnerInfoCard, OrderAmountSummary, OrdersSection, QuotationsSection } from '$lib/components/partner';
     import { CustomerAddressManager } from '$lib/components';
     import { getSalesPaymentStatusLabel } from '$lib/utils/orderBadges';
     import { customerAddressAPI } from '$lib/api';
@@ -44,6 +44,19 @@
             customerAddressAPI.listAddresses({ customer_id: data.customer.id })
                 .then(list => addresses = list)
                 .catch(() => {});
+        }
+    });
+
+    // 订单金额汇总
+    let orderSummary = $state<CustomerOrderSummary | null>(null);
+    let summaryLoading = $state(true);
+
+    $effect(() => {
+        if (data.customer.id) {
+            customerAPI.getOrderSummary(data.customer.id)
+                .then(summary => orderSummary = summary)
+                .catch(() => {})
+                .finally(() => summaryLoading = false);
         }
     });
     
@@ -103,6 +116,12 @@
                 { label: '联系电话', value: partnerDetail.partner?.phone || '' },
                 { label: '电子邮箱', value: partnerDetail.partner?.email || '' },
                 { label: '货币', value: partnerDetail.partner?.currency || 'USD' },
+                { label: '备注', value: partnerDetail.partner?.remark || '' },
+
+            ]}
+            moreItems={[
+                { label: '创建时间', value: partnerDetail.formatDate(partnerDetail.partner?.created_at || '') },
+                { label: '更新时间', value: partnerDetail.formatDate(partnerDetail.partner?.updated_at || '') },
             ]}
         />
 
@@ -113,17 +132,9 @@
                 bind:addresses
             />
         </div>
-
-        <PartnerInfoCard
-            title="其他信息"
-            fullWidth={true}
-            items={[
-                { label: '备注', value: partnerDetail.partner?.remark || '' },
-                { label: '创建时间', value: partnerDetail.formatDate(partnerDetail.partner?.created_at || '') },
-                { label: '更新时间', value: partnerDetail.formatDate(partnerDetail.partner?.updated_at || '') },
-            ]}
-        />
     </div>
+
+    <OrderAmountSummary summary={orderSummary} loading={summaryLoading} />
 
     <OrdersSection
         title="最近销售订单"

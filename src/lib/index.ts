@@ -816,6 +816,21 @@ export interface CustomerFormData {
     remark?: string;
 }
 
+/** 合作伙伴订单金额汇总（客户销售 / 供应商采购共用） */
+export interface PartnerOrderAmountSummary {
+    currency: string;
+    total_amount: string;
+    last_year_amount: string;
+    last_3_months_amount: string;
+    pending_amount: string;
+}
+
+/** 客户销售订单金额汇总 */
+export type CustomerOrderSummary = PartnerOrderAmountSummary;
+
+/** 供应商采购订单金额汇总 */
+export type SupplierOrderSummary = PartnerOrderAmountSummary;
+
 /** 客户地址 */
 export interface CustomerAddress {
     id: number;

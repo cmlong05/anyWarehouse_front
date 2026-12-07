@@ -8,6 +8,7 @@ import type {
     CustomerBrief,
     CustomerFormData,
     CustomerAddress,
+    CustomerOrderSummary,
     CustomerAddressFormData,
     CustomerQuotation,
     CustomerQuotationBrief,
@@ -60,6 +61,11 @@ export class CustomerAPI extends BaseAPI<Customer, CustomerFormData> {
     /** 获取客户最近的销售订单 */
     async getRecentOrders(id: number): Promise<{ count: number; orders: SalesOrderBrief[] }> {
         return this.client.get<{ count: number; orders: SalesOrderBrief[] }>(`${this.basePath}${id}/recent_orders/`);
+    }
+
+    /** 获取客户销售订单金额汇总（正式订单口径） */
+    async getOrderSummary(id: number): Promise<CustomerOrderSummary> {
+        return this.client.get<CustomerOrderSummary>(`${this.basePath}${id}/order_summary/`);
     }
 }
 
