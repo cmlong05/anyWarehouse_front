@@ -15,6 +15,10 @@
 	let { children, data } = $props();
 	
 	const isLoginPage = $derived($page.url.pathname === '/login');
+	// 全屏页面：不显示全局导航/页脚（页面自带返回按钮与底部工具栏）
+	const isFullscreenPage = $derived(
+		/^\/customer\/package\/[^/]+\/checklist\/?$/.test($page.url.pathname)
+	);
 	const username = $derived(data?.user?.username);
 	
 	interface NavItem {
@@ -160,6 +164,8 @@
 			<SunMoon class="w-5 h-5" />
 		{/if}
 	</button>
+	{@render children()}
+{:else if isFullscreenPage}
 	{@render children()}
 {:else}
 <div class="relative min-h-screen flex flex-col">

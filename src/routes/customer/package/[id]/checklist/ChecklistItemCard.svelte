@@ -108,34 +108,40 @@
                             </svg>
                         {/if}
                     </div>
-                    <span class="min-w-0 flex-1 text-xs font-mono text-gray-500 break-all">{alloc.container_path}</span>
-                    <span class="text-gray-400 whitespace-nowrap">计划:{alloc.planned_quantity}</span>
-                    <span class="inline-flex items-center rounded border border-gray-200">
-                        <button
-                            class="flex h-6 w-6 items-center justify-center text-xs text-gray-400 hover:bg-gray-100 rounded-l"
-                            onclick={(e) => { e.stopPropagation(); adjustAllocQuantity(alloc, -1); }}
-                            disabled={readonly}
-                        >−</button>
-                        <input
-                            type="text"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            class="w-10 text-center text-xs font-semibold tabular-nums border-0 bg-transparent px-0 py-0 outline-none {alloc.actual_quantity !== null && alloc.actual_quantity !== alloc.planned_quantity ? 'text-orange-600' : 'text-gray-700'}"
-                            value={alloc.actual_quantity ?? alloc.planned_quantity}
-                            oninput={(e) => {
-                                if (readonly) return;
-                                const val = parseInt(e.currentTarget.value, 10);
-                                if (!isNaN(val) && val >= 0) onallocchange({ ...alloc, actual_quantity: val });
-                            }}
-                            onclick={(e) => e.stopPropagation()}
-                            disabled={readonly}
-                        />
-                        <button
-                            class="flex h-6 w-6 items-center justify-center text-xs text-gray-400 hover:bg-gray-100 rounded-r"
-                            onclick={(e) => { e.stopPropagation(); adjustAllocQuantity(alloc, 1); }}
-                            disabled={readonly}
-                        >+</button>
-                    </span>
+                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+                        <span class="min-w-0 basis-full text-xs font-mono text-gray-500 sm:basis-auto sm:flex-1">
+                            {#each alloc.container_path.split('/') as segment, i}
+                                {#if i > 0}<span class="mx-1 text-gray-300">/</span>{/if}<span class="whitespace-nowrap">{segment.trim()}</span>
+                            {/each}
+                        </span>
+                        <span class="shrink-0 text-gray-400 whitespace-nowrap">计划:{alloc.planned_quantity}</span>
+                        <span class="ml-auto inline-flex shrink-0 items-center rounded border border-gray-200 sm:ml-0">
+                            <button
+                                class="flex h-6 w-6 items-center justify-center text-xs text-gray-400 hover:bg-gray-100 rounded-l"
+                                onclick={(e) => { e.stopPropagation(); adjustAllocQuantity(alloc, -1); }}
+                                disabled={readonly}
+                            >−</button>
+                            <input
+                                type="text"
+                                inputmode="numeric"
+                                pattern="[0-9]*"
+                                class="w-10 text-center text-xs font-semibold tabular-nums border-0 bg-transparent px-0 py-0 outline-none {alloc.actual_quantity !== null && alloc.actual_quantity !== alloc.planned_quantity ? 'text-orange-600' : 'text-gray-700'}"
+                                value={alloc.actual_quantity ?? alloc.planned_quantity}
+                                oninput={(e) => {
+                                    if (readonly) return;
+                                    const val = parseInt(e.currentTarget.value, 10);
+                                    if (!isNaN(val) && val >= 0) onallocchange({ ...alloc, actual_quantity: val });
+                                }}
+                                onclick={(e) => e.stopPropagation()}
+                                disabled={readonly}
+                            />
+                            <button
+                                class="flex h-6 w-6 items-center justify-center text-xs text-gray-400 hover:bg-gray-100 rounded-r"
+                                onclick={(e) => { e.stopPropagation(); adjustAllocQuantity(alloc, 1); }}
+                                disabled={readonly}
+                            >+</button>
+                        </span>
+                    </div>
                 </div>
             {/each}
         </div>

@@ -172,7 +172,7 @@
     <div class="flex-shrink-0 border-b border-gray-200 bg-white">
         <div class="flex items-center gap-3 px-4 h-14">
             <button
-                class="inline-flex h-8 items-center rounded-md border border-gray-300 bg-white px-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                class="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-gray-300 bg-white px-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
                 onclick={() => goto(`/customer/package/${pkgId}`)}
             >
                 ← 返回
