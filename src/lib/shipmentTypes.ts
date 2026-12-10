@@ -302,6 +302,8 @@ export interface PackageChecklistItem {
     package_item: number | null;
     sku: string;
     product_name: string;
+    /** 商品图片绝对 URL；无图为 null */
+    product_image?: string | null;
     planned_quantity: number;
     checked: boolean;
     actual_quantity: number | null;

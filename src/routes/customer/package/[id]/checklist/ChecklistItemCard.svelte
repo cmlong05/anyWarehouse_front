@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
     import type { PackageChecklistItem, PackageChecklistAllocation } from '$lib/shipmentTypes';
+    import { useModalInteraction } from '$lib/composables/useModalInteraction.svelte';
 
     let { item, readonly = false, onchange = () => {}, onallocchange = () => {} }: {
         item: PackageChecklistItem;
@@ -30,6 +31,16 @@
             : (hasDiscrepancy ? 'border-l-orange-400' : 'border-l-gray-300')
     );
 
+    let lightboxOpen = $state(false);
+    let imageLoadFailed = $state(false);
+
+    const lightbox = useModalInteraction({
+        open: () => lightboxOpen,
+        onClose: () => { lightboxOpen = false; },
+        closeOnEscape: () => true,
+        canDismiss: () => true,
+    });
+
     function onNotesInput(e: Event) {
         if (readonly) return;
         const target = e.target as HTMLInputElement;
@@ -53,6 +64,25 @@
     class="rounded-lg border border-gray-200 bg-white shadow-sm border-l-4 {borderColor} {readonly ? 'opacity-60' : ''}"
 >
     <div class="flex items-start gap-3 p-4">
+        {#if item.product_image && !imageLoadFailed}
+            <button
+                type="button"
+                class="shrink-0 overflow-hidden rounded-lg bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                aria-label={`查看 ${item.product_name || item.sku} 大图`}
+                onclick={() => (lightboxOpen = true)}
+            >
+                <img
+                    src={item.product_image}
+                    alt=""
+                    width="56"
+                    height="56"
+                    loading="lazy"
+                    decoding="async"
+                    class="h-[56px] w-[56px] object-cover"
+                    onerror={() => (imageLoadFailed = true)}
+                />
+            </button>
+        {/if}
         <div class="min-w-0 flex-1">
             <div class="flex items-baseline justify-between gap-2">
                 <span class="text-xs font-mono text-gray-400">{item.sku}</span>
@@ -147,3 +177,28 @@
         </div>
     {/if}
 </div>
+
+{#if lightboxOpen && item.product_image}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+        class="fixed inset-0 z-50 flex touch-none items-center justify-center bg-black/80 p-4"
+        role="presentation"
+        onclick={() => (lightboxOpen = false)}
+    >
+        <div
+            bind:this={lightbox.modalElement}
+            class="flex max-h-full max-w-full items-center justify-center outline-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label="商品大图，点击关闭"
+            tabindex="-1"
+        >
+            <img
+                src={item.product_image}
+                alt={item.product_name || item.sku}
+                class="max-h-[85vh] max-w-full rounded-lg object-contain"
+            />
+        </div>
+    </div>
+{/if}
