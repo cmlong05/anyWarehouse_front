@@ -89,23 +89,28 @@ export function useOrderList<B>(
     /**
      * 加载数据
      */
+    // 请求序号：快速翻页/改筛选时只保留最后一次响应
+    let loadToken = 0;
     async function loadData(): Promise<void> {
+        const token = ++loadToken;
         loading = true;
         error = null;
-        
+
         try {
             const params = buildQueryParams();
             const response = await api.listBrief(params);
-            
+            if (token !== loadToken) return;
+
             items = response.results as B[];
             totalCount = response.count;
         } catch (err) {
+            if (token !== loadToken) return;
             const message = getErrorMessage(err, '加载数据失败');
             error = message;
             onError?.(message);
             logger.error('Load error', err);
         } finally {
-            loading = false;
+            if (token === loadToken) loading = false;
         }
     }
     

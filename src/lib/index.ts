@@ -301,6 +301,7 @@ export interface StorageContainer {
     mark: string;
     quantity: number;
     is_locked: boolean;
+    sample?: boolean;
 }
 
 // 容器类型
@@ -1327,7 +1328,7 @@ export * from './utils/index';
 
 // ========== API 导出（新） ==========
 
-export * from './api/index';
+export * from './api';
 
 // ========== UI 组件导出（新） ==========
 

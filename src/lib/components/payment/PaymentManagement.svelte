@@ -98,7 +98,7 @@
         { key: 'payment_method', title: `${copy.noun}方式`, width: '110px' },
         { key: 'reference_number', title: '凭证号', width: '140px' },
         { key: 'attachment_name', title: '附件', width: '90px' },
-        { key: 'actions', title: '操作', width: '150px', noClick: true, align: 'right' as const }
+        { key: 'actions', title: '操作', width: '210px', noClick: true, align: 'right' as const }
     ]);
 
     function getPartnerName(record: Payment): string {
@@ -410,6 +410,13 @@
                 {/if}
             {:else if column.key === 'actions'}
                 <div class="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        class="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        onclick={() => (detailRecord = item)}
+                    >
+                        详情
+                    </button>
                     <button
                         type="button"
                         class="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"

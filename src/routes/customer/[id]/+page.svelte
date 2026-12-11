@@ -140,27 +140,33 @@
         title="最近销售订单"
         orders={partnerDetail.recentOrders}
         loading={partnerDetail.ordersLoading}
+        error={partnerDetail.ordersError}
         emptyText="暂无销售订单"
         viewAllHref={`/customer/sales-order?customer_id=${partnerDetail.partner?.id}`}
         getStatusLabel={getStatusLabel}
         getStatusClass={getOrderStatusClass}
         getPaymentStatusLabel={getSalesPaymentStatusLabel}
         paymentStatusTitle="收款"
+        rowHref={(id) => `/customer/sales-order/${id}?from=/customer/${data.customer.id}`}
         onRowClick={(id) => goto(`/customer/sales-order/${id}?from=/customer/${data.customer.id}`)}
+        onRetry={partnerDetail.loadRecentOrders}
     />
 
     <QuotationsSection
         title="销售报价记录"
         quotations={partnerDetail.quotations}
         loading={partnerDetail.quotationsLoading}
+        error={partnerDetail.quotationsError}
         emptyText="暂无报价记录"
         addHref={`/customer/quotation/add?customer_id=${partnerDetail.partner?.id}`}
         currency={partnerDetail.partner?.currency}
         showStatus={false}
         quotationQuantities={partnerDetail.quotationQuantities}
         onQuantityChange={(id, value) => partnerDetail.quotationQuantities = { ...partnerDetail.quotationQuantities, [id]: value }}
+        rowHref={(id) => `/customer/quotation/${id}`}
         onRowClick={(id) => goto(`/customer/quotation/${id}`)}
         onCreateOrder={partnerDetail.goToCreateOrder}
+        onRetry={partnerDetail.loadQuotations}
     />
 </div>
 

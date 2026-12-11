@@ -191,7 +191,9 @@
         emptyText="暂无发货记录"
     >
         {#snippet cellRender({ item, column }: { item: Shipment; column: { key: string } })}
-            {#if column.key === 'status'}
+            {#if column.key === 'shipment_no'}
+                <a href="/customer/shipment/{item.id}" class="font-mono font-medium text-gray-900 hover:text-blue-600 hover:underline">{item.shipment_no}</a>
+            {:else if column.key === 'status'}
                 <ShipmentStatusBadge status={item.status} />
             {:else if column.key === 'order'}
                 {#if item.order_detail}

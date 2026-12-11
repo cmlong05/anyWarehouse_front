@@ -57,6 +57,8 @@
     let loadingQuotations = $state(false);
     // 预加载并展开变体的订单项
     let expandedPreloadItems = $state<OrderFormItem[] | undefined>(undefined);
+    // 标记是否已经处理过预加载数据（防止变体展开后长度变化导致无限循环）
+    let preloadProcessed = $state(false);
     
     // 获取货币符号
     
@@ -93,17 +95,16 @@
     // the latter if necessary.  this covers the case where preloadItems
     // arrives after the quotations request completes.
     $effect(() => {
-        if (preloadItems && preloadItems.length > 0 && quotations.length > 0) {
-            // avoid repeating work if we already expanded the same payload
-            // (simple by comparing lengths)
-            if (!expandedPreloadItems || expandedPreloadItems.length !== preloadItems.length) {
-                let cancelled = false;
-                (async () => {
-                    const result = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
-                    if (!cancelled) expandedPreloadItems = result;
-                })();
-                return () => { cancelled = true; };
-            }
+        if (preloadItems && preloadItems.length > 0 && quotations.length > 0 && !preloadProcessed) {
+            let cancelled = false;
+            (async () => {
+                const result = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
+                if (!cancelled) {
+                    expandedPreloadItems = result;
+                    preloadProcessed = true;
+                }
+            })();
+            return () => { cancelled = true; };
         }
     });
 

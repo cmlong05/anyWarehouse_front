@@ -20,6 +20,8 @@
     let loading = true;
     let error = '';
     let success = '';
+    let truncated = false;
+    let loadToken = 0;
     
     // 筛选条件
     let linkedFilter = '';      // 关联状态
@@ -89,6 +91,9 @@
     let isFormDirty = false;
     const formFields = ['tracking_no', 'carrier_code', 'carrier_name', 'logistics_status', 'cost', 'agent_name', 'from_location', 'to_location', 'handover_at', 'remark'] as const;
     
+    // 提交中，防止重复点击产生重复单号
+    let saving = false;
+
     // 删除确认
     let showDeleteModal = false;
     let trackingNumberToDelete: TrackingNumber | null = null;
@@ -132,24 +137,40 @@
     });
 
     async function loadTrackingNumbers() {
+        const token = ++loadToken;
         try {
             loading = true;
             error = '';
-            const params: Record<string, string> = {};
+            const params: Record<string, string> = { page_size: '100' };
             if (logisticsFilter) params.logistics_status = logisticsFilter;
-            
-            const response = await trackingNumberAPI.list(params);
-            let results = response.results || [];
-            
+
+            // 后端 is_linked 为计算字段、不支持服务端过滤，因此拉取全部分页后再过滤，
+            // 避免只处理第一页导致数据缺失（上限 20 页防御）。
+            const all: TrackingNumber[] = [];
+            let pageNumber = 1;
+            let hasMore = false;
+            while (pageNumber <= 20) {
+                const response = await trackingNumberAPI.list({ ...params, page: String(pageNumber) });
+                // 期间用户改了筛选条件，丢弃旧结果
+                if (token !== loadToken) return;
+                all.push(...(response.results || []));
+                hasMore = Boolean(response.next);
+                if (!hasMore) break;
+                pageNumber += 1;
+            }
+            truncated = hasMore;
+
+            let results = all;
             // 关联状态在前端过滤（is_linked 是计算字段）
             if (linkedFilter === 'true') results = results.filter(tn => tn.is_linked);
             else if (linkedFilter === 'false') results = results.filter(tn => !tn.is_linked);
-            
+
             trackingNumbers = results;
         } catch (err) {
+            if (token !== loadToken) return;
             error = getErrorMessage(err, '加载快递单号失败');
         } finally {
-            loading = false;
+            if (token === loadToken) loading = false;
         }
     }
 
@@ -214,6 +235,7 @@
     }
 
     async function handleSubmit() {
+        if (saving) return;
         if (!formData.tracking_no.trim()) {
             error = '请输入快递单号';
             return;
@@ -232,6 +254,7 @@
             handover_at: formData.handover_at,
         };
 
+        saving = true;
         try {
             if (editingId) {
                 await trackingNumberAPI.update(editingId, payload);
@@ -244,6 +267,8 @@
             await loadTrackingNumbers();
         } catch (err) {
             error = getErrorMessage(err, '保存失败');
+        } finally {
+            saving = false;
         }
     }
 
@@ -442,6 +467,12 @@
             </button>
         </div>
     </div>
+
+    {#if truncated}
+        <div class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+            快递单号超过单次加载上限（2000 条），仅显示前 2000 条，请使用物流状态筛选缩小范围。
+        </div>
+    {/if}
 
     <!-- 数据表格 -->
     {#if loading}
@@ -691,14 +722,16 @@
 
     {#snippet footer()}
             <div class="flex justify-end gap-3 px-6 py-4">
-                <button 
-                    class="px-4 py-2 bg-gray-100 text-gray-700 rounded-md font-medium hover:bg-gray-200 transition-colors text-sm"
+                <button
+                    class="px-4 py-2 bg-gray-100 text-gray-700 rounded-md font-medium hover:bg-gray-200 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     on:click={closeFormModal}
+                    disabled={saving}
                 >取消</button>
-                <button 
-                    class="px-4 py-2 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 transition-colors text-sm"
+                <button
+                    class="px-4 py-2 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     on:click={handleSubmit}
-                >保存</button>
+                    disabled={saving}
+                >{saving ? '保存中...' : '保存'}</button>
             </div>
     {/snippet}
 </BaseModal>

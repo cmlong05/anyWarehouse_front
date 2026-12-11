@@ -246,11 +246,14 @@ export class PackageAPI extends BaseAPI<Package, PackageCreateRequest, PackageUp
     async updateChecklistItem(
         packageId: number,
         itemId: number,
-        data: Partial<Pick<PackageChecklistItem, 'checked' | 'actual_quantity' | 'notes'>>
+        data: Partial<Pick<PackageChecklistItem, 'checked' | 'actual_quantity' | 'notes'>>,
+        keepalive: boolean = false
     ): Promise<PackageChecklistItem> {
         return this.client.patch<PackageChecklistItem>(
             `${this.basePath}${packageId}/checklist/${itemId}/`,
-            data
+            data,
+            false,
+            keepalive
         );
     }
 
@@ -259,11 +262,14 @@ export class PackageAPI extends BaseAPI<Package, PackageCreateRequest, PackageUp
         packageId: number,
         itemId: number,
         allocId: number,
-        data: Partial<Pick<PackageChecklistAllocation, 'checked' | 'actual_quantity'>>
+        data: Partial<Pick<PackageChecklistAllocation, 'checked' | 'actual_quantity'>>,
+        keepalive: boolean = false
     ): Promise<PackageChecklistAllocation> {
         return this.client.patch<PackageChecklistAllocation>(
             `${this.basePath}${packageId}/checklist/${itemId}/allocation/${allocId}/`,
-            data
+            data,
+            false,
+            keepalive
         );
     }
 

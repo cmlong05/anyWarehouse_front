@@ -106,6 +106,8 @@
         {value}
         {placeholder}
         {disabled}
+        {required}
+        aria-invalid={error ? 'true' : undefined}
         {min}
         {max}
         {step}

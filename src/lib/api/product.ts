@@ -19,7 +19,6 @@ import type {
 } from '$lib/index';
 import type { ItemAttribute, ItemAttributeValue } from '$lib/types/variant';
 import type { ItemFormData } from '$lib/schemas';
-import type { PaginatedResponse } from './base';
 
 export interface CategoryEmptyCheckResponse {
     is_empty: boolean;
@@ -39,23 +38,6 @@ export interface ItemAssociationBrief {
 export class ItemAPI extends BaseAPI<Item, ItemFormData> {
     constructor() {
         super('/product/item/');
-    }
-
-    /** 获取物品列表 */
-    async list(params?: { 
-        search?: string; 
-        category?: number; 
-        page?: number; 
-        page_size?: number;
-        ordering?: string;
-    }): Promise<PaginatedResponse<Item>> {
-        const queryParams: Record<string, string> = {};
-        if (params?.search) queryParams.search = params.search;
-        if (params?.category) queryParams.category = params.category.toString();
-        if (params?.page) queryParams.page = params.page.toString();
-        if (params?.page_size) queryParams.page_size = params.page_size.toString();
-        if (params?.ordering) queryParams.ordering = params.ordering;
-        return super.list(queryParams);
     }
 
     /** 搜索物品 */

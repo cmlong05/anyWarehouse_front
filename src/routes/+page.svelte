@@ -135,7 +135,7 @@
             <a href="/container/add" class="inline-block px-6 py-3 bg-blue-500 !text-white visited:!text-white font-bold text-center no-underline rounded transition-colors hover:bg-blue-600">
                 添加根容器
             </a>
-            <a href="/category/add" class="inline-block px-6 py-3 bg-blue-500 !text-white visited:!text-white font-bold text-center no-underline rounded transition-colors hover:bg-blue-600">
+            <a href="/item/category/add" class="inline-block px-6 py-3 bg-blue-500 !text-white visited:!text-white font-bold text-center no-underline rounded transition-colors hover:bg-blue-600">
                 添加根分类
             </a>
             <a href="/item/add" class="inline-block px-6 py-3 bg-blue-500 !text-white visited:!text-white font-bold text-center no-underline rounded transition-colors hover:bg-blue-600">
@@ -151,7 +151,7 @@
                 <h4 class="m-0 mb-2 text-blue-500 text-lg">商品管理</h4>
                 <p class="m-0 text-gray-400 text-sm leading-relaxed">查看和管理所有商品信息</p>
             </a>
-            <a href="/category" class="block p-6 no-underline bg-gray-50 border border-gray-200 rounded-md transition-all hover:bg-gray-100 hover:border-blue-500 hover:-translate-y-0.5 hover:shadow-md">
+            <a href="/item/category" class="block p-6 no-underline bg-gray-50 border border-gray-200 rounded-md transition-all hover:bg-gray-100 hover:border-blue-500 hover:-translate-y-0.5 hover:shadow-md">
                 <h4 class="m-0 mb-2 text-blue-500 text-lg">分类管理</h4>
                 <p class="m-0 text-gray-400 text-sm leading-relaxed">管理商品分类体系</p>
             </a>

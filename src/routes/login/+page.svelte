@@ -47,7 +47,10 @@ GET 预检获取 CSRF cookie，POST 提交用户名密码到 /api/auth/login/。
 				return;
 			}
 
-			const redirect = new URLSearchParams(window.location.search).get('redirect') || '/';
+			let redirect = new URLSearchParams(window.location.search).get('redirect') || '/';
+			if (!redirect.startsWith('/') || redirect.startsWith('//') || redirect.startsWith('/\\')) {
+				redirect = '/';
+			}
 			window.location.href = redirect;
 		} catch (err) {
 			error = `网络错误，请重试: ${(err as Error).message}`;

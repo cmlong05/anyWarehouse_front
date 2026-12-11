@@ -39,10 +39,12 @@ export function useOutboundFlow({ getStorages, onChange }: OutboundFlowOptions) 
     }
 
     function request(storage: StorageContainer) {
-        if (!canOutboundStorage(storage)) return;
-        const qty = quantityValues[storage.id] ?? 1;
-        if (isNaN(qty) || qty <= 0 || qty > storage.quantity) return;
-        pending = { storage, qty, newQty: storage.quantity - qty };
+        // 始终以当前数组中的最新库存为准，避免动画窗口内使用过期快照重复出库
+        const current = getStorages().find((s) => s.id === storage.id);
+        if (!current || removingIds.has(current.id) || !canOutboundStorage(current)) return;
+        const qty = quantityValues[current.id] ?? 1;
+        if (!Number.isFinite(qty) || qty <= 0 || qty > current.quantity) return;
+        pending = { storage: current, qty, newQty: current.quantity - qty };
     }
 
     function cancel() {
@@ -51,7 +53,19 @@ export function useOutboundFlow({ getStorages, onChange }: OutboundFlowOptions) 
 
     async function confirm() {
         if (!pending || processing) return;
-        const { storage, qty, newQty } = pending;
+        const { storage: snapshot, qty } = pending;
+        // 以当前数组中的库存重新计算，防止使用过期数据覆盖
+        const currentStorage = getStorages().find((s) => s.id === snapshot.id);
+        if (!currentStorage) {
+            pending = null;
+            return;
+        }
+        const storage = currentStorage;
+        const newQty = storage.quantity - qty;
+        if (qty <= 0 || newQty < 0) {
+            pending = null;
+            return;
+        }
         if (!canOutboundStorage(storage)) {
             pending = null;
             await showAlert('当前存储已锁定，请先解锁后再出库', {
@@ -94,12 +108,13 @@ export function useOutboundFlow({ getStorages, onChange }: OutboundFlowOptions) 
             } else {
                 quantityValues[storage.id] = 1;
                 pending = null;
+                // 立即写入最新库存，动画仅做视觉提示；否则动画窗口内的再次出库会使用旧数量
+                storages[idx] = { ...storages[idx], ...updated, quantity: newQty };
                 quantityDelta[storage.id] = qty;
                 quantityFlash[storage.id] = true;
+                onChange?.();
                 setTimeout(() => {
                     quantityFlash[storage.id] = false;
-                    storages[idx] = { ...storages[idx], ...updated };
-                    onChange?.();
                 }, 1500);
                 setTimeout(() => {
                     delete quantityDelta[storage.id];

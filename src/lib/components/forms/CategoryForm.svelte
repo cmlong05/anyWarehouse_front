@@ -48,17 +48,41 @@
         return `无法删除：包含 ${emptyCheckData.item_count} 个物品，${emptyCheckData.children_count} 个子分类`;
     });
 
-    const selectItems = $derived(
-        buildCategoryRelationSearchOptions(
-            categories.filter((item: Category) => mode === 'add' || item.id !== initialData.id)
-        )
-    );
+    // 编辑时不能把自身或其后代设为父分类，否则会形成环
+    function collectDescendantIds(rootId: number, all: Category[]): Set<number> {
+        const byParent = new Map<number, number[]>();
+        for (const category of all) {
+            if (!category.parent) continue;
+            const children = byParent.get(category.parent) ?? [];
+            children.push(category.id);
+            byParent.set(category.parent, children);
+        }
+        const descendants = new Set<number>();
+        const stack = [...(byParent.get(rootId) ?? [])];
+        while (stack.length > 0) {
+            const id = stack.pop()!;
+            if (descendants.has(id)) continue;
+            descendants.add(id);
+            stack.push(...(byParent.get(id) ?? []));
+        }
+        return descendants;
+    }
+
+    const selectItems = $derived.by(() => {
+        const excluded = mode === 'edit' && initialData.id
+            ? new Set([initialData.id, ...collectDescendantIds(initialData.id, categories)])
+            : new Set<number>();
+        return buildCategoryRelationSearchOptions(
+            categories.filter((item: Category) => !excluded.has(item.id))
+        );
+    });
 
     let formData = $state({
         name: '',
         parent: null as number | null,
         top_category: false
     });
+    let submitting = $state(false);
     
     // 当 initialData 变化时更新表单数据
     $effect(() => {
@@ -69,7 +93,13 @@
 
     async function handleSubmit(event: Event) {
         event.preventDefault();
+        if (submitting) return;
+        if (!formData.name.trim()) {
+            await showAlert('请输入分类名称', { title: '请填写必填项', variant: 'warning' });
+            return;
+        }
 
+        submitting = true;
         const submitData = {
             name: formData.name,
             parent: formData.parent ? Number(formData.parent) : null,
@@ -91,6 +121,8 @@
                 title: '保存失败',
                 variant: 'error',
             });
+        } finally {
+            submitting = false;
         }
     }
 
@@ -157,8 +189,8 @@
     </div>
 
     <div class="flex flex-col md:flex-row gap-4 mt-8 flex-wrap">
-        <button type="submit" class="px-6 py-3 rounded-md cursor-pointer text-base font-medium transition-opacity duration-150 bg-blue-600 text-white hover:opacity-90 w-full md:w-auto">{mode === 'add' ? '添加分类' : '保存修改'}</button>
-        <button type="button" class="px-6 py-3 rounded-md cursor-pointer text-base font-medium transition-opacity duration-150 bg-gray-500 text-white hover:opacity-90 w-full md:w-auto" onclick={handleCancel}>取消</button>
+        <button type="submit" disabled={submitting} class="px-6 py-3 rounded-md cursor-pointer text-base font-medium transition-opacity duration-150 bg-blue-600 text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed w-full md:w-auto">{submitting ? '保存中...' : (mode === 'add' ? '添加分类' : '保存修改')}</button>
+        <button type="button" disabled={submitting} class="px-6 py-3 rounded-md cursor-pointer text-base font-medium transition-opacity duration-150 bg-gray-500 text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed w-full md:w-auto" onclick={handleCancel}>取消</button>
         {#if mode === 'edit' && onDelete}
             <button type="button" class="px-6 py-3 rounded-md text-base font-medium transition-opacity duration-150 bg-red-600 text-white w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer enabled:hover:opacity-90" onclick={handleDelete} disabled={!canDelete} title={deleteHint}>删除分类</button>
         {/if}

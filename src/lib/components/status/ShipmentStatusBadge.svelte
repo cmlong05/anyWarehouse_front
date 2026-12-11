@@ -46,7 +46,7 @@
 - `routes/supplier/quotation/add/+page.svelte`
 -->
 <script lang="ts">
-    export let status: string;
+    let { status }: { status: string } = $props();
 
     const statusMap: Record<string, { label: string; classes: string }> = {
         draft: { label: '草稿', classes: 'bg-gray-100 text-gray-600' },
@@ -58,7 +58,7 @@
         cancelled: { label: '已取消', classes: 'bg-red-100 text-red-700' },
     };
 
-    const config = statusMap[status] || { label: status, classes: 'bg-gray-100 text-gray-600' };
+    const config = $derived(statusMap[status] || { label: status, classes: 'bg-gray-100 text-gray-600' });
 </script>
 
 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {config.classes}">

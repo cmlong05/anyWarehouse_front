@@ -9,6 +9,7 @@
     import { page as pageStore } from '$app/state';
     import { salesOrderAPI, customerAPI } from '$lib/api';
     import { getCurrencySymbol } from '$lib/utils/formatters';
+    import { safeParseFloat } from '$lib/utils';
     import { getErrorMessage } from '$lib/utils/errors';
     import { getSalesStatusClass as getStatusClass, getPriorityClass, getSalesPaymentStatusLabel } from '$lib/utils/orderBadges';
     import type { SalesOrderBrief, CustomerBrief } from '$lib';
@@ -180,24 +181,18 @@
     
     // 格式化金额
     function formatAmount(amount: string, currency: string = 'CNY'): string {
-        return `${getCurrencySymbol(currency)}${parseFloat(amount).toFixed(2)}`;
+        return `${getCurrencySymbol(currency)}${safeParseFloat(amount).toFixed(2)}`;
     }
 
-    // 从URL获取客户筛选
-    $effect(() => {
-        const customerId = pageStore.url.searchParams.get('customer_id');
-        if (customerId && orderList.filters.customer_id !== customerId) {
-            orderList.filters.customer_id = customerId;
-            orderList.page = 1;
-            orderList.loadData();
-        }
-    });
-    
     onMount(() => {
         loadCustomers();
-        if (!pageStore.url.searchParams.get('customer_id')) {
-            orderList.loadData();
+        // 仅在初始化时应用一次 URL 客户筛选，之后由用户自由修改
+        const customerId = pageStore.url.searchParams.get('customer_id');
+        if (customerId) {
+            orderList.filters.customer_id = customerId;
+            orderList.page = 1;
         }
+        orderList.loadData();
     });
 </script>
 
@@ -319,7 +314,7 @@
         >
             {#snippet cellRender({ item, column, value }: { item: SalesOrderBrief; column: { key: string }; value: unknown })}
                 {#if column.key === 'order_number'}
-                    <span class="font-mono font-medium text-gray-900">{value}</span>
+                    <a href="/customer/sales-order/{item.id}" class="font-mono font-medium text-gray-900 hover:text-blue-600 hover:underline">{value}</a>
                 {:else if column.key === 'status'}
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {getStatusClass(value as string)}">
                         {getStatusLabel(value as string)}

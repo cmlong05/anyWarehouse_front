@@ -64,7 +64,23 @@
 
     async function handleSubmit(event: Event) {
         event.preventDefault();
-        
+
+        if (!formData.item || Number(formData.item) <= 0) {
+            await showAlert('缺少关联物品，无法创建存储记录。请从物品详情页新增库存。', {
+                title: '无法保存',
+                variant: 'warning',
+            });
+            return;
+        }
+        if (!formData.container) {
+            await showAlert('请选择存储位置', { title: '请填写必填项', variant: 'warning' });
+            return;
+        }
+        if (!Number(formData.quantity) || Number(formData.quantity) <= 0) {
+            await showAlert('数量必须大于 0', { title: '请填写必填项', variant: 'warning' });
+            return;
+        }
+
         const submitData = buildStorageMutationData(formData);
 
         try {

@@ -57,6 +57,12 @@
 
     const outbound = useOutboundFlow({
         getStorages: () => currentStorages,
+        onChange: () => {
+            // 样品库存不计入 total_storage（与后端信号口径一致）
+            currentTotalStorage = currentStorages
+                .filter((storage) => !storage.sample)
+                .reduce((sum, storage) => sum + (storage.quantity ?? 0), 0);
+        },
     });
 
     const inventoryCheck = useInventoryCheck({

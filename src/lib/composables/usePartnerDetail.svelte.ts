@@ -1,4 +1,5 @@
 import { logger } from '$lib/logger';
+import { getErrorMessage } from '$lib/utils/errors';
 /**
  * 合作伙伴（客户/供应商）详情页共享逻辑
  */
@@ -51,6 +52,8 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
     let loading = $state(false);
     let quotationsLoading = $state(true);
     let ordersLoading = $state(true);
+    let quotationsError = $state('');
+    let ordersError = $state('');
     let error = $state('');
     let showDeleteModal = $state(false);
     let deleteLoading = $state(false);
@@ -60,6 +63,7 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
 
     async function loadQuotations() {
         quotationsLoading = true;
+        quotationsError = '';
         try {
             const result = await options.api.getQuotations(options.partnerId);
             if (Array.isArray(result)) {
@@ -72,6 +76,7 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
                 quotations = [];
             }
         } catch (err) {
+            quotationsError = getErrorMessage(err, '加载报价失败');
             logger.error('加载报价失败:', err);
         } finally {
             quotationsLoading = false;
@@ -80,6 +85,7 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
 
     async function loadRecentOrders() {
         ordersLoading = true;
+        ordersError = '';
         try {
             const result = await options.api.getRecentOrders(options.partnerId);
             if (Array.isArray(result)) {
@@ -91,6 +97,7 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
                 recentOrders = [];
             }
         } catch (err) {
+            ordersError = getErrorMessage(err, '加载最近订单失败');
             logger.error('加载最近订单失败:', err);
         } finally {
             ordersLoading = false;
@@ -202,6 +209,8 @@ export function usePartnerDetail<T extends { id: number; name: string; level: st
         get loading() { return loading; },
         get quotationsLoading() { return quotationsLoading; },
         get ordersLoading() { return ordersLoading; },
+        get quotationsError() { return quotationsError; },
+        get ordersError() { return ordersError; },
         get error() { return error; },
         set error(value) { error = value; },
         get showDeleteModal() { return showDeleteModal; },

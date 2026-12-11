@@ -357,9 +357,6 @@
 
         saving = true; error = ''; success = '';
         try {
-            // 使用第一个选中的发货单作为主关联（如果有的话）
-            const primaryShipmentId = selectedShipmentIds.length > 0 ? selectedShipmentIds[0] : undefined;
-            
             // 处理明细数据：所有 PackageItem 现在都需要指定 shipment + allocations
             const items = packagePreviewItems.map(item => ({
                 shipment: item.shipmentId!,
@@ -367,37 +364,28 @@
                 quantity: item.quantity,
                 allocations: item.allocations,
             }));
-            
+
             const submitData: PackageCreateRequest = {
-                package_no: packageNo, 
+                package_no: packageNo,
                 sequence_no: 1,
-                tare_weight: tare_weight ?? undefined, 
+                tare_weight: tare_weight ?? undefined,
                 weight_adjustment: weight_adjustment ?? undefined,
                 estimated_shipping_cost: estimated_shipping_cost ?? undefined,
-                length: length ?? undefined, 
-                width: width ?? undefined, 
+                length: length ?? undefined,
+                width: width ?? undefined,
                 height: height ?? undefined,
                 notes: notes || undefined,
                 items: items as PackageItemCreateRequest[],
-                ...(primaryShipmentId ? { shipment_id: primaryShipmentId } : {})
+                // 所有选中的发货单随包裹在同一事务内原子关联，避免部分成功
+                ...(mode === 'create' && selectedShipmentIds.length > 0
+                    ? { shipment_ids: [...selectedShipmentIds] }
+                    : {})
             };
-            
+
             let result: Package;
-            if (mode === 'create') { 
-                result = await packageAPI.create(submitData); 
-                
-                // 如果有多个发货单，逐个关联其他发货单
-                if (selectedShipmentIds.length > 1) {
-                    const itemShipmentIds = new Set(packagePreviewItems.map(item => item.shipmentId));
-                    for (let i = 1; i < selectedShipmentIds.length; i++) {
-                        const shipmentId = selectedShipmentIds[i];
-                        if (!itemShipmentIds.has(shipmentId)) {
-                            await packageAPI.addToShipment(result.id, shipmentId);
-                        }
-                    }
-                }
-                
-                success = '包裹创建成功！'; 
+            if (mode === 'create') {
+                result = await packageAPI.create(submitData);
+                success = '包裹创建成功！';
             }
             else { result = await packageAPI.update(packageId!, submitData); success = '包裹更新成功！'; }
             onSuccess?.(result);

@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
     import { onMount, onDestroy } from 'svelte';
-    import { goto } from '$app/navigation';
+    import { beforeNavigate, goto } from '$app/navigation';
     import { page } from '$app/state';
     import { packageAPI } from '$lib/api';
     import { getErrorMessage } from '$lib/utils';
@@ -46,35 +46,155 @@
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let allocDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-    function flushSaves() {
+    // 串行化保存：上一轮请求完成后再发下一轮，避免旧请求晚于新请求落库
+    let itemFlushInFlight: Promise<boolean> | null = null;
+    let allocFlushInFlight: Promise<boolean> | null = null;
+
+    async function flushSaves(keepalive = false): Promise<boolean> {
         if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
-        const entries = Array.from(pendingSaves.entries());
-        pendingSaves.clear();
-        for (const [itemId, data] of entries) {
-            packageAPI.updateChecklistItem(pkgId, itemId, data).catch(() => {});
+        while (itemFlushInFlight) {
+            await itemFlushInFlight.catch(() => false);
+        }
+        const run = doFlushSaves(keepalive);
+        itemFlushInFlight = run;
+        try {
+            return await run;
+        } finally {
+            if (itemFlushInFlight === run) itemFlushInFlight = null;
         }
     }
 
-    function flushAllocSaves() {
+    async function doFlushSaves(keepalive: boolean): Promise<boolean> {
+        const entries = Array.from(pendingSaves.entries());
+        pendingSaves.clear();
+        if (entries.length === 0) return true;
+
+        const results = await Promise.allSettled(
+            entries.map(([itemId, data]) => packageAPI.updateChecklistItem(pkgId, itemId, data, keepalive))
+        );
+        let ok = true;
+        results.forEach((result, index) => {
+            if (result.status === 'rejected') {
+                ok = false;
+                // 保存失败时放回队列，避免静默丢失；等待期间的新编辑优先于失败快照
+                const [itemId, data] = entries[index];
+                pendingSaves.set(itemId, { ...data, ...(pendingSaves.get(itemId) || {}) });
+            }
+        });
+        if (!ok) error = '部分核查结果保存失败，请检查网络后重试';
+        return ok;
+    }
+
+    async function flushAllocSaves(keepalive = false): Promise<boolean> {
         if (allocDebounceTimer) { clearTimeout(allocDebounceTimer); allocDebounceTimer = null; }
+        while (allocFlushInFlight) {
+            await allocFlushInFlight.catch(() => false);
+        }
+        const run = doFlushAllocSaves(keepalive);
+        allocFlushInFlight = run;
+        try {
+            return await run;
+        } finally {
+            if (allocFlushInFlight === run) allocFlushInFlight = null;
+        }
+    }
+
+    async function doFlushAllocSaves(keepalive: boolean): Promise<boolean> {
         const entries = Array.from(pendingAllocSaves.entries());
         pendingAllocSaves.clear();
+        if (entries.length === 0) return true;
+
+        const jobs: Array<{ allocId: number; data: Partial<PackageChecklistAllocation>; promise: Promise<unknown> }> = [];
         for (const [allocId, data] of entries) {
             // Find which checklist item this allocation belongs to
+            let matched = false;
             for (const item of items) {
                 const alloc = item.allocations?.find(a => a.id === allocId);
                 if (alloc) {
-                    packageAPI.updateChecklistAllocation(pkgId, item.id, allocId, data).catch(() => {});
+                    jobs.push({
+                        allocId,
+                        data,
+                        promise: packageAPI.updateChecklistAllocation(pkgId, item.id, allocId, data, keepalive),
+                    });
+                    matched = true;
                     break;
                 }
             }
+            if (!matched) {
+                pendingAllocSaves.set(allocId, { ...data, ...(pendingAllocSaves.get(allocId) || {}) });
+            }
         }
+
+        const results = await Promise.allSettled(jobs.map(job => job.promise));
+        let ok = true;
+        results.forEach((result, index) => {
+            if (result.status === 'rejected') {
+                ok = false;
+                const { allocId, data } = jobs[index];
+                // 等待期间的新编辑优先于失败快照
+                pendingAllocSaves.set(allocId, { ...data, ...(pendingAllocSaves.get(allocId) || {}) });
+            }
+        });
+        if (!ok) error = '部分库位核查结果保存失败，请检查网络后重试';
+        return ok;
     }
+
+    function hasPendingSaves(): boolean {
+        return pendingSaves.size > 0 || pendingAllocSaves.size > 0;
+    }
+
+    // 队列已取空但请求仍在途时也算未保存完成
+    function hasUnsavedWork(): boolean {
+        return hasPendingSaves() || itemFlushInFlight !== null || allocFlushInFlight !== null;
+    }
+
+    async function flushAllSaves(keepalive = false): Promise<boolean> {
+        // 等待网络期间用户可能继续编辑，循环直到队列清空；上限防止持续输入导致无法离开
+        for (let round = 0; round < 5; round++) {
+            const itemOk = await flushSaves(keepalive);
+            const allocOk = await flushAllocSaves(keepalive);
+            if (!itemOk || !allocOk) return false;
+            // 队列可能已被并发的 debounce flush 清空，需连同在途请求一起等待
+            if (!hasUnsavedWork()) return true;
+        }
+        error = '仍有未保存的核查结果，请稍后重试';
+        return false;
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+        if (!hasUnsavedWork()) return;
+        event.preventDefault();
+        event.returnValue = '';
+        // keepalive 让请求在页面卸载后仍有机会完成
+        void flushSaves(true);
+        void flushAllocSaves(true);
+    }
+
+    // 客户端导航前先把未完成的保存落库，失败则取消导航
+    let flushingForNavigation = false;
+    beforeNavigate(({ cancel, to, type, delta, willUnload }) => {
+        if (willUnload || flushingForNavigation || !hasUnsavedWork() || !to) return;
+        cancel();
+        flushingForNavigation = true;
+        void (async () => {
+            try {
+                if (!(await flushAllSaves())) return;
+                if (type === 'popstate' && delta) {
+                    // 后退/前进被取消后历史指针已复原，保存完再重放同一跳转，避免多压一条历史记录
+                    history.go(delta);
+                    return;
+                }
+                await goto(to.url.href);
+            } finally {
+                flushingForNavigation = false;
+            }
+        })();
+    });
 
     function scheduleSave(itemId: number, data: Partial<PackageChecklistItem>) {
         pendingSaves.set(itemId, { ...(pendingSaves.get(itemId) || {}), ...data });
         if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(flushSaves, 500);
+        debounceTimer = setTimeout(() => { void flushSaves(true); }, 500);
     }
 
     function handleItemChange(item: PackageChecklistItem) {
@@ -99,7 +219,7 @@
             actual_quantity: alloc.actual_quantity,
         });
         if (allocDebounceTimer) clearTimeout(allocDebounceTimer);
-        allocDebounceTimer = setTimeout(flushAllocSaves, 500);
+        allocDebounceTimer = setTimeout(() => { void flushAllocSaves(true); }, 500);
     }
 
     async function handleCheckAll() {
@@ -117,8 +237,8 @@
                 pendingAllocSaves.set(alloc.id, { checked: true, actual_quantity: alloc.planned_quantity });
             }
         }
-        flushSaves();
-        flushAllocSaves();
+        void flushSaves(true);
+        void flushAllocSaves(true);
     }
 
     async function handleUncheckAll() {
@@ -134,8 +254,8 @@
                 pendingAllocSaves.set(alloc.id, { checked: false });
             }
         }
-        flushSaves();
-        flushAllocSaves();
+        void flushSaves(true);
+        void flushAllocSaves(true);
     }
 
     async function loadChecklist() {
@@ -153,13 +273,13 @@
 
     onMount(() => {
         loadChecklist();
-        window.addEventListener('beforeunload', flushSaves);
-        return () => window.removeEventListener('beforeunload', flushSaves);
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     });
 
     onDestroy(() => {
-        flushSaves();
-        flushAllocSaves();
+        void flushSaves();
+        void flushAllocSaves();
     });
 </script>
 

@@ -106,8 +106,13 @@ export function useQuotationLineForm(options: UseQuotationLineFormOptions) {
         handleItemSelect(line, selectedId);
     }
 
+    /** 每行选择序号：快速改选时丢弃旧响应 */
+    const selectionTokens = new Map<number, number>();
+
     /** 选择物品后：加载详情、检查重复、展开变体、自动添加新行 */
     async function handleItemSelect(line: QuotationLine, selectedItemId: number | null) {
+        const token = (selectionTokens.get(line.id) ?? 0) + 1;
+        selectionTokens.set(line.id, token);
         const itemId =
             typeof selectedItemId === 'number' ? selectedItemId :
             typeof selectedItemId === 'string' ? parseInt(selectedItemId, 10) : null;
@@ -133,18 +138,26 @@ export function useQuotationLineForm(options: UseQuotationLineFormOptions) {
 
         try {
             const itemResponse = await itemAPI.get(itemId);
+            if (selectionTokens.get(line.id) !== token) return;
             const item = (itemResponse && typeof itemResponse === 'object' && 'item' in itemResponse)
                 ? (itemResponse as { item: typeof itemResponse }).item
                 : itemResponse;
 
+            // async 期间行可能被移动/删除，按 id 重新定位
+            const currentIndex = quotationLines.findIndex(l => l.id === line.id);
+            if (currentIndex === -1) return;
+
             const updatedLine = { ...line, item: itemId, itemDetail: item };
-            quotationLines[lineIndex] = updatedLine;
+            quotationLines[currentIndex] = updatedLine;
             quotationLines = [...quotationLines];
 
             // 变体母版：插入所有变体子行
             if (isVariantTemplate(item)) {
                 const variants = await fetchItemVariants(itemId);
+                if (selectionTokens.get(line.id) !== token) return;
                 if (variants.length > 0) {
+                    const insertIndex = quotationLines.findIndex(l => l.id === line.id);
+                    if (insertIndex === -1) return;
                     const variantLines: QuotationLine[] = variants.map(variant => ({
                         id: ++lineIdCounter,
                         item: variant.variant_item,
@@ -160,9 +173,9 @@ export function useQuotationLineForm(options: UseQuotationLineFormOptions) {
                         variantInfo: variant,
                     }));
                     quotationLines = [
-                        ...quotationLines.slice(0, lineIndex + 1),
+                        ...quotationLines.slice(0, insertIndex + 1),
                         ...variantLines,
-                        ...quotationLines.slice(lineIndex + 1),
+                        ...quotationLines.slice(insertIndex + 1),
                     ];
                 }
             }

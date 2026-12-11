@@ -261,14 +261,16 @@
     $effect(() => {
         if (hasAppliedInitialItems) return;
         const items = initialData?.items;
-        if (Array.isArray(items) && items.length > 0 && formData.items.length === 0) {
+        if (!Array.isArray(items) || items.length === 0) return;
+        if (formData.items.length === 0) {
             // copy the array so that we don't hold a reference to the
             // original object; the objects themselves may carry the
             // isVariantChild/parentId flags which are important for
             // styling.
             formData.items = items.map(i => ({ ...i }));
-            hasAppliedInitialItems = true;
         }
+        // 编辑模式下表单初始就不为空，也必须置位，否则用户删空后会被重新填充
+        hasAppliedInitialItems = true;
     });
 
     $effect(() => {

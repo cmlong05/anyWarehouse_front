@@ -288,6 +288,8 @@
                     {/if}
                 {:else if column.key === 'contact_name' || column.key === 'phone'}
                     <span class="text-gray-500">{value || '-'}</span>
+                {:else if column.key === 'name'}
+                    <a href="/customer/{item.id}" class="text-gray-900 hover:text-blue-600 hover:underline">{value}</a>
                 {:else}
                     <span class="text-gray-900">{value}</span>
                 {/if}

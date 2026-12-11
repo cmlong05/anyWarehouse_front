@@ -1,6 +1,6 @@
 // 加载物料分类列表数据
 // 被依赖：无
-import { error } from '@sveltejs/kit';
+import { error, isHttpError } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { Category } from '$lib/index';
 
@@ -16,6 +16,7 @@ export async function load({ fetch }) {
             categories
         };
     } catch (err) {
+        if (isHttpError(err)) throw err;
         throw error(500, 'Failed to load categories');
     }
 }

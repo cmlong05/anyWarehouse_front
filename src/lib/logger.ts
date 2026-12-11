@@ -51,6 +51,3 @@ class Logger {
 }
 
 export const logger = new Logger();
-
-// 便捷导出
-export const { debug, info, warn, error } = logger;

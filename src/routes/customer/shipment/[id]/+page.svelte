@@ -602,12 +602,16 @@
                     </div>
                     <div>
                         <span class="text-gray-500 text-sm block">客户</span>
-                        <a 
-                            href="/customer/{shipment.order_detail?.customer_id}" 
-                            class="font-medium text-blue-600 hover:text-blue-800 hover:underline"
-                        >
-                            {shipment.order_detail?.customer_name || '-'}
-                        </a>
+                        {#if shipment.order_detail?.customer_id != null}
+                            <a
+                                href={`/customer/${shipment.order_detail.customer_id}`}
+                                class="font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                            >
+                                {shipment.order_detail?.customer_name || '-'}
+                            </a>
+                        {:else}
+                            <p class="font-medium text-gray-900">{shipment.order_detail?.customer_name || '-'}</p>
+                        {/if}
                     </div>
                     <div>
                         <span class="text-gray-500 text-sm block">实际运费</span>

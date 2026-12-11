@@ -92,6 +92,11 @@ export function useOrderForm(
     let errors = $state<OrderFormErrors>({});
     let itemErrors = $state<OrderItemErrors>({});
 
+    // 原地清空，保持对象引用不变，避免组件解构 getter 后丢失响应性
+    function clearObject(obj: Record<string, unknown>) {
+        for (const key of Object.keys(obj)) delete obj[key];
+    }
+
     // 当前正在添加的明细
     let currentItem = $state<Partial<OrderFormItem>>({
         quantity: 1,
@@ -122,7 +127,7 @@ export function useOrderForm(
      * 验证表单
      */
     function validate(): boolean {
-        errors = {};
+        clearObject(errors);
         
         if (!formData.order_date) {
             errors.order_date = '请选择下单日期';
@@ -145,7 +150,7 @@ export function useOrderForm(
      * 验证当前明细项
      */
     function validateItem(): boolean {
-        itemErrors = {};
+        clearObject(itemErrors);
         
         if (!currentItem.quotation && !currentItem.sku?.trim()) {
             itemErrors.quotation = '请选择SKU';
@@ -157,8 +162,8 @@ export function useOrderForm(
         }
         
         const unitPrice = Number(currentItem.unit_price ?? 0);
-        if (currentItem.unit_price === undefined || unitPrice < 0) {
-            itemErrors.unit_price = '单价不能为负数';
+        if (currentItem.unit_price === undefined || !Number.isFinite(unitPrice) || unitPrice < 0) {
+            itemErrors.unit_price = '单价必须为有效数字且不能为负数';
         }
         
         // 检查SKU是否已存在
@@ -215,7 +220,7 @@ export function useOrderForm(
             item_name_en: '',
             item_detail: undefined
         });
-        itemErrors = {};
+        clearObject(itemErrors);
     }
 
     /**
@@ -354,9 +359,9 @@ export function useOrderForm(
         get formData() { return formData; },
         set formData(value) { formData = value; },
         get errors() { return errors; },
-        set errors(value) { errors = value; },
+        set errors(value) { clearObject(errors); Object.assign(errors, value); },
         get itemErrors() { return itemErrors; },
-        set itemErrors(value) { itemErrors = value; },
+        set itemErrors(value) { clearObject(itemErrors); Object.assign(itemErrors, value); },
         get currentItem() { return currentItem; },
         set currentItem(value) { currentItem = value; },
         

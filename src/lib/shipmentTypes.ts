@@ -217,6 +217,8 @@ export interface ShipmentBrief {
     is_synced?: boolean;
     synced_at?: string;
     order_detail?: ShipmentOrderInfo | null;
+    contact_person?: string;
+    contact_phone?: string;
     total_packages: number;
     total_items: number;
     shipped_at?: string;
@@ -365,6 +367,8 @@ export interface Package {
     shipping_cost?: string;
     total_items: number;
     total_quantity: string;
+    /** 商品种类数（列表接口返回） */
+    items_count?: number;
     /** 关联的发货批次列表（N:M关系） */
     shipments?: PackageShipmentBrief[];
     items?: PackageItem[];
@@ -450,6 +454,10 @@ export interface PackageBrief {
     width?: string;
     height?: string;
     total_quantity: string;
+    /** 商品种类数（列表接口返回） */
+    items_count?: number;
+    /** 预估运输费用 */
+    estimated_shipping_cost?: string;
     /** 运输费用 */
     shipping_cost?: string;
     /** 最后一段的快递单号 */
@@ -482,6 +490,8 @@ export interface PackageCreateRequest {
     tracking_legs?: Omit<PackageTrackingLegRequest, 'package'>[];    notes?: string;
     /** 关联的发货单ID，传入后自动建立关联 */
     shipment_id?: number;
+    /** 需要关联的发货单ID列表（与包裹同一事务原子创建） */
+    shipment_ids?: number[];
 }
 
 /** 更新包裹请求 */

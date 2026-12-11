@@ -22,6 +22,8 @@
     let recentOrders = $state<PurchaseOrderBrief[]>([]);
     let quotationsLoading = $state(true);
     let ordersLoading = $state(true);
+    let quotationsError = $state('');
+    let ordersError = $state('');
     let orderSummary = $state<SupplierOrderSummary | null>(null);
     let summaryLoading = $state(true);
     let error = $state('');
@@ -45,23 +47,27 @@
     async function loadQuotations() {
         if (!supplier) return;
         quotationsLoading = true;
+        quotationsError = '';
         try {
             const result = await supplierAPI.getQuotations(supplier!.id);
             quotations = result.quotations || [];
         } catch (err) {
+            quotationsError = err instanceof Error ? err.message : '加载报价失败';
             logger.error('加载报价失败:', err);
         } finally {
             quotationsLoading = false;
         }
     }
-    
+
     async function loadRecentOrders() {
         if (!supplier) return;
         ordersLoading = true;
+        ordersError = '';
         try {
             const result = await supplierAPI.getRecentOrders(supplier!.id);
             recentOrders = result.orders || [];
         } catch (err) {
+            ordersError = err instanceof Error ? err.message : '加载最近订单失败';
             logger.error('加载最近订单失败:', err);
         } finally {
             ordersLoading = false;
@@ -217,13 +223,16 @@
         title="最近采购订单"
         orders={recentOrders}
         loading={ordersLoading}
+        error={ordersError}
         emptyText="暂无采购订单"
         viewAllHref={`/supplier/purchase-order?supplier_id=${supplier!.id}`}
         getStatusLabel={getStatusLabel}
         getStatusClass={getOrderStatusClass}
         getPaymentStatusLabel={getPurchasePaymentStatusLabel}
         paymentStatusTitle="付款"
+        rowHref={(id) => `/supplier/purchase-order/${id}`}
         onRowClick={(id) => goto(`/supplier/purchase-order/${id}`)}
+        onRetry={loadRecentOrders}
     />
     
     <!-- 采购报价记录 -->
@@ -231,13 +240,16 @@
         title="采购报价记录"
         quotations={quotations}
         loading={quotationsLoading}
+        error={quotationsError}
         emptyText="暂无报价记录"
         addHref={`/supplier/quotation/add?supplier_id=${supplier!.id}`}
         currency={supplier?.currency}
         quotationQuantities={quotationQuantities}
         onQuantityChange={(id, value) => quotationQuantities[id] = value}
+        rowHref={(id) => `/supplier/quotation/${id}`}
         onRowClick={(id) => goto(`/supplier/quotation/${id}`)}
         onCreateOrder={goToCreatePurchaseOrder}
+        onRetry={loadQuotations}
     />
     
     <!-- 地址信息和其他信息 -->

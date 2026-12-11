@@ -57,6 +57,8 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
     let shippingAddressesLoading = $state(false);
     let selectedOrderId = $state<number | null>(null);
     let orderLocked = $state(false);
+    // 订单加载请求序号，用于丢弃过期响应（快速切换订单时）
+    let orderLoadToken = 0;
 
     // 计划明细
     let planItems = $state<ShipmentPlanItem[]>([]);
@@ -206,17 +208,28 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
         }
     }
 
-    async function loadOrderItems(orderId: number) {
+    async function loadOrderItems(orderId: number, overwriteAddresses = false) {
+        const token = orderLoadToken;
         const orderDetail = await salesOrderAPI.get(orderId);
+        if (token !== orderLoadToken) return;
 
-        if (!shippingAddress) shippingAddress = orderDetail.shipping_address || '';
-        if (!contactPerson) contactPerson = orderDetail.contact_person || '';
-        if (!contactPhone) contactPhone = orderDetail.contact_phone || '';
-        companyName = orderDetail.company_name || companyName;
-        paymentTerms = orderDetail.payment_terms || paymentTerms;
+        if (overwriteAddresses) {
+            shippingAddress = orderDetail.shipping_address || '';
+            contactPerson = orderDetail.contact_person || '';
+            contactPhone = orderDetail.contact_phone || '';
+            companyName = orderDetail.company_name || '';
+            paymentTerms = orderDetail.payment_terms || '';
+        } else {
+            if (!shippingAddress) shippingAddress = orderDetail.shipping_address || '';
+            if (!contactPerson) contactPerson = orderDetail.contact_person || '';
+            if (!contactPhone) contactPhone = orderDetail.contact_phone || '';
+            companyName = orderDetail.company_name || companyName;
+            paymentTerms = orderDetail.payment_terms || paymentTerms;
+        }
 
         if (orderDetail.customer) {
             await loadCustomerAddresses(orderDetail.customer);
+            if (token !== orderLoadToken) return;
         } else {
             customerAddresses = [];
         }
@@ -256,15 +269,44 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
 
     async function onOrderSelect(orderId: number) {
         const order = availableOrders.find(o => o.id === orderId);
-        if (!order) return;
+        if (!order) {
+            error = '未找到所选订单，请刷新后重试';
+            return;
+        }
 
+        // 切换订单时立即清空上一订单的收货信息，避免沿用旧地址
+        orderLoadToken += 1;
         planItems = [];
-        await loadOrderItems(orderId);
+        availableOrderItems = [];
+        shippingAddress = '';
+        contactPerson = '';
+        contactPhone = '';
+        companyName = '';
+        paymentTerms = '';
+        email = '';
+        mobile = '';
+        taxNumber = '';
+        country = '';
+        province = '';
+        city = '';
+        district = '';
+        postalCode = '';
+        detailAddress2 = '';
+        remark = '';
+        error = '';
+
+        try {
+            await loadOrderItems(orderId, true);
+        } catch (err) {
+            error = getErrorMessage(err, '加载订单明细失败');
+        }
     }
 
     function generateShipmentNo(): string {
         const now = new Date();
-        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const dateStr = `${now.getFullYear()}${month}${day}`;
         const randomStr = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
         return `SH${dateStr}${randomStr}`;
     }
@@ -336,6 +378,7 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
     }
 
     async function handleSubmit() {
+        if (saving) return;
         if (!shipmentNo.trim()) {
             error = '请输入发货批次号';
             return;
@@ -378,11 +421,10 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
                     contact_person: contactPerson,
                     contact_phone: contactPhone,
                     notes: notes,
+                    // 始终提交明细，否则用户清空计划后删除不会生效
+                    items,
                 };
-                if (items.length > 0) {
-                    data.items = items;
-                }
-                
+
                 const shipment = await shipmentAPI.patch(options.shipmentId!, data);
                 success = '发货单更新成功';
                 options.onSuccess?.(shipment);

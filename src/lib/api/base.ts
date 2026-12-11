@@ -3,9 +3,9 @@
  * 
  * 提供通用的 CRUD 操作，所有具体 API 类都应继承此类。
  */
-import { apiClient, type ApiClient, type ApiError } from './client';
+import { apiClient, type ApiClient, ApiError } from './client';
 
-export { apiClient, type ApiClient, type ApiError };
+export { apiClient, type ApiClient, ApiError };
 
 /** 分页响应接口 */
 export interface PaginatedResponse<T> {

@@ -110,7 +110,7 @@
     
     {#if loading}
         <Loading text="加载中..." />
-    {:else if error}
+    {:else if !order && error}
         <Alert error={error} />
         <div class="flex gap-4 mt-4">
             <button class="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors" onclick={() => goto('/supplier/purchase-order')}>
@@ -118,6 +118,11 @@
             </button>
         </div>
     {:else if order}
+        {#if error}
+            <div class="mb-4">
+                <Alert error={error} />
+            </div>
+        {/if}
         <div class="bg-white p-6 rounded-lg border border-gray-200 md:p-4">
             <PurchaseOrderForm
                 purchaseOrder={order}

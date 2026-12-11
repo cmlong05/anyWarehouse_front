@@ -187,6 +187,8 @@ export function useOrderDetail<T extends { id: number; status: string }, S>(
 // 发货/收货弹窗共享逻辑
 export interface ShipItem {
     id: number;
+    item?: number | null;
+    item_detail?: { id?: number } | null;
     quantity_pending?: number | string;
     quantity?: number | string;
     quantity_processed?: number | string;
@@ -229,28 +231,13 @@ export function useShipModal<T extends ShipItem>(options: {
         showModal = true;
 
         if (mode === 'receive') {
+            // 收货可以放入任意容器，不需要按物品库存限定；保持 availableStorages 为空即可
             try {
-                const containersRes = await apiClient.get<ContainerBriefID[]>(
+                allContainers = await apiClient.get<ContainerBriefID[]>(
                     '/warehouse/container-brief/'
                 );
-                allContainers = containersRes;
-                const storages = containersRes.map((container) => ({
-                    storage_id: 0,
-                    container_id: container.id,
-                    container_code: container.fastCode,
-                    container_mark: container.mark,
-                    container_path: '',
-                    quantity: 0,
-                }));
-                const itemIds = items.filter(i => Number(i.quantity_pending || 0) > 0).map(i => i.id);
-                const nextStorages: Record<number, any> = {};
-                itemIds.forEach((itemId) => {
-                    nextStorages[itemId] = { storages };
-                });
-                availableStorages = nextStorages;
-            } catch (e) {
-                availableStorages = items.filter(i => Number(i.quantity_pending || 0) > 0)
-                    .reduce((acc, item) => ({ ...acc, [item.id]: { storages: [] } }), {} as Record<number, any>);
+            } catch {
+                allContainers = [];
             }
             return;
         }
@@ -258,7 +245,13 @@ export function useShipModal<T extends ShipItem>(options: {
         // Fetch available storages for items in background
         items.filter(i => Number(i.quantity_pending || 0) > 0).forEach(async (item) => {
             try {
-                const res = await (await import('$lib/api/movement')).getAvailableStoragesForItem(item.id);
+                // 库存接口按 Item 主键过滤，而 item.id 是订单行 ID
+                const itemId = item.item ?? item.item_detail?.id;
+                if (itemId == null) {
+                    availableStorages = { ...availableStorages, [item.id]: { storages: [] } };
+                    return;
+                }
+                const res = await (await import('$lib/api/movement')).getAvailableStoragesForItem(itemId);
                 availableStorages = { ...availableStorages, [item.id]: res };
             } catch (e) {
                 availableStorages = { ...availableStorages, [item.id]: { storages: [] } };

@@ -9,6 +9,7 @@
     import { page as pageStore } from '$app/state';
     import { purchaseOrderAPI, supplierAPI } from '$lib/api';
     import { getCurrencySymbol } from '$lib/utils/formatters';
+    import { safeParseFloat } from '$lib/utils';
     import { getPurchaseStatusClass as getStatusClass, getPurchaseStatusLabel as getStatusLabel, getPriorityLabel, getPurchasePaymentStatusLabel, getPurchasePaymentStatusClass } from '$lib/utils/orderBadges';
     import type { PurchaseOrderBrief, SupplierBrief } from '$lib';
     import { useOrderList, ORDER_STATUS_OPTIONS, PRIORITY_OPTIONS } from '$lib/composables/useOrderList.svelte';
@@ -75,24 +76,19 @@
     
     // 格式化金额
     function formatAmount(amount: string, currency: string = 'CNY'): string {
-        return `${getCurrencySymbol(currency)}${parseFloat(amount).toFixed(2)}`;
+        return `${getCurrencySymbol(currency)}${safeParseFloat(amount).toFixed(2)}`;
     }
 
-    // 从URL获取供应商筛选
-    $effect(() => {
-        const supplierId = pageStore.url.searchParams.get('supplier_id');
-        if (supplierId && orderList.filters.supplier_id !== supplierId) {
-            orderList.filters.supplier_id = supplierId;
-            orderList.page = 1;
-            orderList.loadData();
-        }
-    });
-    
     onMount(() => {
         loadSuppliers();
-        if (!pageStore.url.searchParams.get('supplier_id')) {
-            orderList.loadData();
+        // 仅在初始化时应用一次 URL 供应商筛选，之后由用户自由修改，
+        // 否则被 URL 锁死，无法切换供应商或重置。
+        const supplierId = pageStore.url.searchParams.get('supplier_id');
+        if (supplierId) {
+            orderList.filters.supplier_id = supplierId;
+            orderList.page = 1;
         }
+        orderList.loadData();
     });
 </script>
 
@@ -194,7 +190,7 @@
         >
             {#snippet cellRender({ item, column, value }: { item: PurchaseOrderBrief; column: { key: string }; value: unknown })}
                 {#if column.key === 'order_number'}
-                    <span class="font-mono font-medium text-gray-900">{value}</span>
+                    <a href="/supplier/purchase-order/{item.id}" class="font-mono font-medium text-gray-900 hover:text-blue-600 hover:underline">{value}</a>
                 {:else if column.key === 'status'}
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {getStatusClass(value as string)}">
                         {getStatusLabel(value as string)}

@@ -38,14 +38,17 @@
         title: string;
         quotations: AnyQuotationBrief[];
         loading: boolean;
+        error?: string | null;
         emptyText: string;
         addHref: string;
         currency?: string;
         showStatus?: boolean;
         quotationQuantities: Record<number, number | null>;
         onQuantityChange: (id: number, value: number | null) => void;
+        rowHref?: (id: number) => string;
         onRowClick: (id: number) => void;
         onCreateOrder: () => void;
+        onRetry?: () => void;
     }
 
     interface TableColumn {
@@ -62,14 +65,17 @@
         title,
         quotations,
         loading,
+        error = '',
         emptyText,
         addHref,
         currency,
         showStatus = true,
         quotationQuantities,
         onQuantityChange,
+        rowHref,
         onRowClick,
-        onCreateOrder
+        onCreateOrder,
+        onRetry
     }: Props = $props();
 
     const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -347,20 +353,43 @@
             </a>
         </div>
         <button
-            class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-green-500 hover:bg-green-600 rounded-md transition-colors"
+            class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-green-500 hover:bg-green-600 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             onclick={onCreateOrder}
+            disabled={Boolean(error)}
         >
             新建订单
         </button>
     </div>
 
-    {#if loading}
+    {#if error}
+        <div class="mb-2 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{error}</span>
+            {#if onRetry}
+                <button
+                    type="button"
+                    class="shrink-0 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                    onclick={onRetry}
+                >
+                    重试
+                </button>
+            {/if}
+        </div>
+    {/if}
+
+    {#if loading && quotations.length === 0}
         <Loading text="加载报价..." />
     {:else if quotations.length === 0}
-        <div class="text-center py-8 text-gray-500">
-            <p>{emptyText}</p>
-        </div>
+        {#if !error}
+            <div class="text-center py-8 text-gray-500">
+                <p>{emptyText}</p>
+            </div>
+        {/if}
     {:else}
+        {#if error}
+            <div class="mb-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700">
+                以下为上次成功加载的数据，可能不是最新。
+            </div>
+        {/if}
         <div class="overflow-x-auto" role="presentation" onmousemove={handleMouseMove}>
             {#if hintVisible}
                 <!-- position: fixed with runtime cursor coords — Tailwind cannot express dynamic pixel values -->
@@ -423,8 +452,26 @@
                         {:else if row.type === 'quotation' && row.group?.parentId}
                             <div class="flex items-center gap-2 pl-2">
                                 <span class="absolute inset-y-0 left-0 w-1 bg-sky-400/90"></span>
-                                <span>{row.displayNumber}</span>
+                                {#if row.quotation && rowHref}
+                                    <a
+                                        href={rowHref(row.quotation.id)}
+                                        class="hover:text-blue-600"
+                                        onclick={(e) => e.stopPropagation()}
+                                    >
+                                        {row.displayNumber}
+                                    </a>
+                                {:else}
+                                    <span>{row.displayNumber}</span>
+                                {/if}
                             </div>
+                        {:else if row.quotation && rowHref}
+                            <a
+                                href={rowHref(row.quotation.id)}
+                                class="hover:text-blue-600"
+                                onclick={(e) => e.stopPropagation()}
+                            >
+                                {row.displayNumber}
+                            </a>
                         {:else}
                             {row.displayNumber}
                         {/if}
@@ -487,6 +534,7 @@
                                     step={1}
                                     decimalPlaces={0}
                                     size="sm"
+                                    disabled={Boolean(error)}
                                     onchange={(value) => onQuantityChange(quotation.id, value ?? null)}
                                 />
                         {:else}
@@ -522,8 +570,9 @@
         </div>
         <div class="mt-4 flex justify-end">
             <button
-                class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-green-500 hover:bg-green-600 rounded-md transition-colors"
+                class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-green-500 hover:bg-green-600 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 onclick={onCreateOrder}
+                disabled={Boolean(error)}
             >
                 新建订单
             </button>

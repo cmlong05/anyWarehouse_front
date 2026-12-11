@@ -46,7 +46,7 @@
         label: `${s.code} - ${s.name}`
     })));
 
-    const itemSearchUrl = $derived(`${config.API_BASE_URL}/product/item/?search=[query]`);
+    const itemSearchUrl = $derived(`${config.API_BASE_URL}/product/item/?search=[query]&page_size=100`);
 
     const form = useQuotationLineForm({
         getCurrency: () => supplierCurrency,

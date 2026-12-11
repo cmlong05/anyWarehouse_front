@@ -6,7 +6,6 @@ const configSchema = z.object({
     (val) => val.startsWith('/') || z.string().url().safeParse(val).success,
     'API_BASE_URL must be a valid URL or start with /'
   ),
-  IMAGE_BASE_URL: z.string().url('IMAGE_BASE_URL must be a valid URL').optional(),
   APP_NAME: z.string().min(1, 'APP_NAME cannot be empty'),
   DEBUG: z.boolean(),
   ENVIRONMENT: z.enum(['development', 'production', 'test'])
@@ -39,7 +38,6 @@ function getConfig(): Config {
     API_BASE_URL: isServer 
       ? getServerEnv('INTERNAL_API_URL', defaultInternalApiUrl)  // 服务端：从环境变量读取或使用默认值
       : (env.VITE_API_BASE_URL || '/api'),                     // 浏览器：相对路径
-    IMAGE_BASE_URL: env.VITE_IMAGE_BASE_URL,
     APP_NAME: env.VITE_APP_NAME || 'AnyWarehouse',
     DEBUG: env.VITE_DEBUG === 'true',
     ENVIRONMENT: mode

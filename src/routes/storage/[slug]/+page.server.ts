@@ -1,7 +1,7 @@
 // 加载库存详情数据
 // 被依赖：无
 import { logger } from '$lib/logger';
-import { error } from '@sveltejs/kit';
+import { error, isHttpError } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { StorageStandard } from '$lib';
 
@@ -36,6 +36,7 @@ export async function load({ params, fetch, parent }) {
         };
     } catch (err) {
         logger.error('Storage load error:', err);
+        if (isHttpError(err)) throw err;
         throw error(500, 'Failed to load storage data');
     }
 }

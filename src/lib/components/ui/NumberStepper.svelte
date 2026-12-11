@@ -78,10 +78,17 @@
     // 是否正在编辑
     let isEditing = $state(false);
     
+    // 外部值可能来自 DRF 的字符串十进制（如 "12.34"），统一转成有限数字
+    function toFiniteNumber(val: number | string | null | undefined): number | null {
+        if (val === undefined || val === null || val === '') return null;
+        const num = Number(val);
+        return Number.isFinite(num) ? num : null;
+    }
+
     // 格式化值用于显示
-    function formatValue(val: number | null | undefined): string {
-        if (val === undefined || val === null) return '';
-        return Number(val).toFixed(decimalPlaces);
+    function formatValue(val: number | string | null | undefined): string {
+        const num = toFiniteNumber(val);
+        return num === null ? '' : num.toFixed(decimalPlaces);
     }
 
     // Sync display from value (non-editing state)
@@ -91,27 +98,51 @@
         }
     });
     
+    // 按精度取整并夹在 min/max 之间
+    function normalize(val: number | string): number {
+        const num = Number(val);
+        let next = decimalPlaces === 0 ? Math.round(num) : Number(num.toFixed(decimalPlaces));
+        if (min !== undefined && next < min) next = min;
+        if (max !== undefined && next > max) next = max;
+        return next;
+    }
+
     function handleInput(e: Event) {
         const target = e.target as HTMLInputElement;
         const rawValue = target.value;
         inputValue = rawValue;
-        
-        const val = rawValue === '' ? null : parseFloat(rawValue);
+
+        if (rawValue === '') {
+            value = null;
+            onchange?.(null);
+            return;
+        }
+        const val = parseFloat(rawValue);
+        if (!Number.isFinite(val)) return;
         value = val;
         onchange?.(val);
     }
-    
+
     function handleFocus() {
         isEditing = true;
         // 聚焦时，如果有值，移除末尾的0，方便编辑
-        if (value !== undefined && value !== null) {
-            inputValue = String(value);
+        const current = toFiniteNumber(value);
+        if (current !== null) {
+            inputValue = String(current);
         }
     }
-    
+
     function handleBlur() {
         isEditing = false;
-        // 失焦时格式化
+        // 失焦时夹紧并写回，避免输入 1.5 显示 2 但实际提交 1.5
+        const current = toFiniteNumber(value);
+        if (current !== null) {
+            const clamped = normalize(current);
+            if (clamped !== value) {
+                value = clamped;
+                onchange?.(clamped);
+            }
+        }
         inputValue = formatValue(value);
     }
     
@@ -129,7 +160,7 @@
     
     function decrement() {
         if (disabled) return;
-        const current = value ?? 0;
+        const current = toFiniteNumber(value) ?? 0;
         const newVal = current - step;
         if (newVal < min) return;
         value = newVal;
@@ -139,7 +170,7 @@
     
     function increment() {
         if (disabled) return;
-        const current = value ?? 0;
+        const current = toFiniteNumber(value) ?? 0;
         const newVal = current + step;
         if (max !== undefined && newVal > max) return;
         value = newVal;
@@ -166,7 +197,7 @@
         value={inputValue}
         {min}
         {max}
-        step="any"
+        step={step}
         {placeholder}
         {disabled}
         oninput={handleInput}

@@ -10,6 +10,7 @@
     import Svelecte from 'svelecte';
     import { buildContainerRelationSearchOptions, formatNumber, hasChangedFields } from '$lib/utils';
     import { NumberStepper } from '$lib/components/ui';
+    import { showConfirm } from '$lib/stores/dialog.svelte';
     import type { ContainerBriefID } from '$lib';
 
     interface Item {
@@ -21,6 +22,23 @@
         quantity_pending?: string | number;
     }
 
+    interface AvailableStorage {
+        container_id: number;
+        container_code?: string;
+        container_mark?: string;
+        quantity?: number;
+    }
+
+    interface AvailableStoragesRecord {
+        storages?: AvailableStorage[];
+    }
+
+    type ContainerOption = {
+        value: number | string;
+        label: string;
+        searchText: string;
+    };
+
     interface Props {
         show: boolean;
         title: string;
@@ -28,7 +46,7 @@
         quantities: Record<number, number>;
         containers?: Record<number, number | null>;
         onContainerChange?: (itemId: number, containerId: number | null) => void;
-        availableStorages?: Record<number, any>;
+        availableStorages?: Record<number, AvailableStoragesRecord | undefined>;
         notes: string;
         updating: boolean;
         error: string | null;
@@ -38,7 +56,7 @@
         onConfirm: () => void;
         onNotesChange: (value: string) => void;
     }
-    
+
     let {
         show,
         title,
@@ -46,6 +64,7 @@
         quantities,
         containers = {},
         onContainerChange = () => {},
+        availableStorages = {},
         notes,
         updating,
         error,
@@ -56,8 +75,6 @@
         onNotesChange,
     }: Props = $props();
 
-    // availableStorages is provided by parent via prop; parent prefetches storages when opening modal
-
     let initialModalState = $state({
         notes: '',
         quantities: {} as Record<number, number>,
@@ -67,6 +84,36 @@
     let hasCapturedSnapshot = $state(false);
 
     const containerOptions = $derived(buildContainerRelationSearchOptions(allContainers));
+
+    // 按物品限定可选容器：优先使用该物品已有的库存容器，并标注现有数量；
+    // 没有库存信息时回退到全部容器。
+    const containerOptionsByItem = $derived.by(() => {
+        const result: Record<number, ContainerOption[]> = {};
+        for (const item of items) {
+            const storages = availableStorages[item.id]?.storages;
+            if (!Array.isArray(storages) || storages.length === 0) {
+                result[item.id] = containerOptions;
+                continue;
+            }
+
+            const quantityByContainer = new Map(
+                storages.map((storage) => [storage.container_id, Number(storage.quantity ?? 0)])
+            );
+            const matched = containerOptions.filter((option) =>
+                quantityByContainer.has(Number(option.value))
+            );
+            const baseOptions = matched.length > 0 ? matched : containerOptions;
+
+            result[item.id] = baseOptions.map((option) => {
+                const quantity = quantityByContainer.get(Number(option.value)) ?? 0;
+                return quantity > 0
+                    ? { ...option, label: `${option.label}（现有 ${formatNumber(quantity)}）` }
+                    : option;
+            });
+        }
+        return result;
+    });
+
     const editableItems = $derived(items.filter((item) => getPendingQty(item) > 0));
     const editableItemIds = $derived(editableItems.map((item) => item.id));
 
@@ -163,10 +210,22 @@
         }
     });
 
-    function requestCloseModal(force = false) {
-        if (force || canDismiss) {
+    // 错误提示允许关闭；父级 error 变化后重新显示
+    let dismissedError = $state<string | null>(null);
+    $effect(() => {
+        if (!error) dismissedError = null;
+    });
+
+    async function requestCloseModal() {
+        if (canDismiss) {
             onClose();
+            return;
         }
+        const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+            title: '放弃修改',
+            variant: 'warning',
+        });
+        if (confirmed) onClose();
     }
 
 </script>
@@ -176,12 +235,11 @@
     {title}
     size="lg"
     busy={updating}
-    canDismiss={() => canDismiss}
     onClose={() => requestCloseModal()}
 >
             <div class="p-6">
-                {#if error}
-                    <Alert error={{message: error}} onDismiss={() => {}} />
+                {#if error && error !== dismissedError}
+                    <Alert error={{message: error}} onDismiss={() => dismissedError = error} />
                 {/if}
 
                 <div>
@@ -219,7 +277,7 @@
                                     {#if type === 'receive'}
                                         <td class="p-3 text-left border-b border-gray-100">
                                             <Svelecte
-                                                options={containerOptions}
+                                                options={containerOptionsByItem[item.id] ?? containerOptions}
                                                 value={containers?.[item.id] ?? null}
                                                 valueAsObject={false}
                                                 emitValues={true}
@@ -260,7 +318,7 @@
 
     {#snippet footer()}
                     <div class="flex justify-end gap-3 px-6 py-4">
-                        <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-gray-500 text-white hover:bg-gray-600" onclick={() => requestCloseModal(true)} disabled={updating}>取消</button>
+                        <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-gray-500 text-white hover:bg-gray-600" onclick={() => requestCloseModal()} disabled={updating}>取消</button>
                         <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700" onclick={onConfirm} disabled={updating || getTotalQuantity() === 0 || hasUnassignedReceiveItems()}>
                             {updating ? '处理中...' : `确认${type === 'ship' ? '发货' : '收货'}`}
                         </button>

@@ -6,10 +6,10 @@
  */
 
 // 导出 HTTP 客户端和基类
-export { 
-    ApiClient, 
-    apiClient, 
-    type ApiError 
+export {
+    ApiClient,
+    apiClient,
+    ApiError
 } from './api/client';
 
 export { 
@@ -67,17 +67,21 @@ export {
     externalLinkAPI,
 } from './api/product';
 
+export type { ItemAssociationBrief } from './api/product';
+
 // 导出发货相关 API
 export {
     TrackingNumberAPI,
     ShipmentAPI,
     PackageAPI,
     ShipmentItemAPI,
+    PackageItemAPI,
     PackageTrackingLegAPI,
     trackingNumberAPI,
     shipmentAPI,
     shipmentItemAPI,
     packageAPI,
+    packageItemAPI,
     packageTrackingLegAPI,
 } from './api/shipment';
 

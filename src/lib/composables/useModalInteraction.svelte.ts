@@ -101,6 +101,14 @@ export function useModalInteraction(options: ModalInteractionOptions) {
 			const last = focusable.at(-1);
 			if (!first || !last) return;
 
+			// 焦点在模态框外（或落在容器本身）时，强制拉回焦点，避免 Shift+Tab 逃逸
+			const active = document.activeElement;
+			if (!active || active === element || !element.contains(active)) {
+				event.preventDefault();
+				(event.shiftKey ? last : first).focus();
+				return;
+			}
+
 			if (event.shiftKey && document.activeElement === first) {
 				event.preventDefault();
 				last.focus();

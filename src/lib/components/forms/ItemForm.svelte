@@ -32,7 +32,7 @@
             s_volume?: number;
             b_Price?: string;
             currency?: string;
-            in_fee?: number | null;
+            in_fee?: number | string | null;
             barcode?: string;
             category?: number[];
             is_variant_template?: boolean;
@@ -74,7 +74,7 @@
         weight: '',
         p_volume: 0,
         s_volume: 0,
-        b_Price: '',
+        b_Price: '' as string | null,
         currency: 'CNY',
         in_fee: null as number | null,
         barcode: '',
@@ -103,7 +103,10 @@
             formData.s_volume = initialData?.s_volume || 0;
             formData.b_Price = initialData?.b_Price || '';
             formData.currency = initialData?.currency || 'CNY';
-            formData.in_fee = initialData?.in_fee || null;
+            // API 的 DecimalField 默认序列化为字符串，边界处转成 number
+            const rawFee = initialData?.in_fee;
+            const fee = rawFee === null || rawFee === undefined || rawFee === '' ? null : Number(rawFee);
+            formData.in_fee = fee !== null && Number.isFinite(fee) ? fee : null;
             formData.barcode = initialData?.barcode || '';
             formData.category = initialData?.category || [];
             formData.is_variant_template = initialData?.is_variant_template || false;
@@ -227,56 +230,87 @@
         event.preventDefault();
         formLoading = true;
         try {
-            // 从 formData 构建 submitData，过滤空值
-            const submitData = new FormData();
-            
-            // 必填字段
-            submitData.set('SKU', formData.SKU);
-            submitData.set('name', formData.name);
-            
-            // 可选字符串字段：空字符串不提交
-            const optionalStringFields = ['SKU_zite', 'SKU_A', 'description', 'barcode', 'currency', 'name_en', 'item_status'] as const;
+            const isEdit = mode === 'edit' && Boolean(initialData?.id);
+
+            // 统一构建字段值，供单次 JSON PATCH 与 multipart 上传共用
+            const fields: Record<string, unknown> = {
+                SKU: formData.SKU,
+                name: formData.name,
+                p_volume: formData.p_volume ?? 0,
+                s_volume: formData.s_volume ?? 0,
+                is_variant_template: formData.is_variant_template,
+                category: formData.category,
+            };
+
+            // 编辑时需要显式提交空字符串才能清空字段；新建时空值不提交
+            const optionalStringFields = ['SKU_zite', 'SKU_A', 'description', 'currency', 'name_en', 'item_status'] as const;
             for (const field of optionalStringFields) {
                 const value = formData[field];
-                if (value && String(value).trim() !== '') {
-                    submitData.set(field, String(value));
+                if (isEdit) {
+                    fields[field] = String(value ?? '');
+                } else if (value && String(value).trim() !== '') {
+                    fields[field] = String(value);
                 }
             }
-            
+
             // 数值字段：空字符串或 null 不提交，让后端用默认值
             const numericFields = ['weight', 'b_Price', 'in_fee'] as const;
             for (const field of numericFields) {
                 const value = formData[field];
                 if (value !== '' && value !== null && value !== undefined && String(value).trim() !== '') {
-                    submitData.set(field, String(value));
+                    fields[field] = String(value);
                 }
             }
-            
-            // 整数字段（体积）：0 是有效值，要提交
-            submitData.set('p_volume', String(formData.p_volume ?? 0));
-            submitData.set('s_volume', String(formData.s_volume ?? 0));
-            
-            // 分类数组
-            for (const categoryId of formData.category) {
-                submitData.append('category', String(categoryId));
+
+            // PATCH 中省略字段等于保留旧值；这些可空字段需要在编辑时显式置空
+            const clears: Record<string, unknown> = {};
+            if (isEdit) {
+                if (!formData.barcode) clears.barcode = null;
+                if (formData.b_Price === '' || formData.b_Price === null) clears.b_Price = null;
+                if (formData.in_fee == null) clears.in_fee = null;
+                if (formData.category.length === 0) clears.category = [];
+                if (!formData.image && !selectedFile && initialData?.image) clears.clear_image = true;
             }
-            
-            // 变体母版标记（始终提交，否则取消勾选时后端无法感知变更）
-            submitData.set('is_variant_template', formData.is_variant_template ? 'true' : 'false');
-            
-            // 图片处理
-            if (selectedFile) {
-                submitData.set('image', selectedFile);
-            } else if (initialData?.image_path && !formData.image) {
-                // 复制模式：共用原图
-                submitData.set('image_path', initialData.image_path);
+            if (formData.barcode) {
+                fields.barcode = formData.barcode;
             }
-            
+
+            function buildFormData(): FormData {
+                const form = new FormData();
+                for (const [key, value] of Object.entries(fields)) {
+                    if (Array.isArray(value)) {
+                        for (const entry of value) form.append(key, String(entry));
+                    } else {
+                        form.set(key, String(value));
+                    }
+                }
+                for (const [key, value] of Object.entries(clears)) {
+                    if (key === 'clear_image') {
+                        form.set('clear_image', 'true');
+                    } else if (value !== undefined) {
+                        form.append('clear_fields', key);
+                    }
+                }
+                if (selectedFile) {
+                    form.set('image', selectedFile);
+                } else if (initialData?.image_path && formData.image && formData.image === initialData.image) {
+                    // 复制模式：用户未改动原图，复用已存在的图片文件
+                    form.set('image_path', initialData.image_path);
+                }
+                return form;
+            }
+
             let result: { id: number };
-            if (mode === 'edit' && initialData?.id) {
-                result = await apiClient.patch<{ id: number }>(`/product/item/${initialData.id}/`, submitData, true);
+            if (isEdit && initialData?.id) {
+                if (selectedFile) {
+                    // 有文件走 multipart；clear_fields 让清空操作也能放进同一次请求
+                    result = await apiClient.patch<{ id: number }>(`/product/item/${initialData.id}/`, buildFormData(), true);
+                } else {
+                    // 无文件时一次 JSON PATCH 提交全部字段与清空项，避免两次请求部分成功
+                    result = await apiClient.patch<{ id: number }>(`/product/item/${initialData.id}/`, { ...fields, ...clears });
+                }
             } else {
-                result = await apiClient.post<{ id: number }>('/product/item/', submitData, true);
+                result = await apiClient.post<{ id: number }>('/product/item/', buildFormData(), true);
             }
 
             await showAlert(mode === 'edit' ? '更新成功！' : '添加成功！', {
@@ -435,7 +469,7 @@
             <h3 class="text-lg font-semibold text-gray-700 border-b-2 border-gray-300 pb-1 mb-3">价格信息</h3>
             <div class="flex items-center gap-2 mb-2">
                 <span class="text-sm font-medium text-gray-700">价格:</span>
-                <NumberStepper value={parseFloat(formData.b_Price) || 0} min={0} step={0.01} size="sm" onchange={(v) => formData.b_Price = (v ?? 0).toFixed(2)} />
+                <NumberStepper value={formData.b_Price === null || formData.b_Price === '' ? null : (parseFloat(formData.b_Price) || 0)} min={0} step={0.01} size="sm" onchange={(v) => formData.b_Price = v === null || v === undefined ? null : v.toFixed(2)} />
                 <div class="relative w-20 shrink-0">
                     <select
                         bind:value={formData.currency}

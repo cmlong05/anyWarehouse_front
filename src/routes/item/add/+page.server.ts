@@ -1,7 +1,7 @@
 // 加载新增物料数据
 // 被依赖：无
 import { logger } from '$lib/logger';
-import { error, redirect } from '@sveltejs/kit';
+import { error, isHttpError } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { Category } from '$lib/index';
 
@@ -50,7 +50,7 @@ export async function load({ fetch, url }) {
                         SKU_zite: itemData.SKU_zite || '',
                         SKU_A: itemData.SKU_A || '',
                         description: itemData.description || '',
-                        image: imagePath,  // 用于预览显示
+                        image: itemData.image || '',  // 原始绝对 URL，用于预览显示
                         image_path: imagePath,  // 用于后端共用原图（write_only）
                         weight: itemData.weight || '',
                         p_volume: itemData.p_volume || 0,
@@ -73,6 +73,7 @@ export async function load({ fetch, url }) {
             copyFromItem
         };
     } catch (err) {
+        if (isHttpError(err)) throw err;
         throw error(500, 'Failed to load data');
     }
 }

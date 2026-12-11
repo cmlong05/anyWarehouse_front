@@ -35,7 +35,10 @@
         loadPackages();
     });
 
+    // 请求序号：只采纳最后一次搜索/翻页的响应
+    let loadToken = 0;
     async function loadPackages() {
+        const token = ++loadToken;
         try {
             loading = true;
             error = '';
@@ -46,13 +49,15 @@
                 page_size: pageSize,
                 ordering: '-created_at'
             });
+            if (token !== loadToken) return;
             packages = response.results;
             totalCount = response.count;
         } catch (err) {
+            if (token !== loadToken) return;
             error = getErrorMessage(err, '加载包裹列表失败');
             logger.error('Load error:', err);
         } finally {
-            loading = false;
+            if (token === loadToken) loading = false;
         }
     }
 
@@ -64,9 +69,13 @@
         goto('/customer/package/add');
     }
 
+    let searchDebounce: ReturnType<typeof setTimeout> | null = null;
     function handleSearch() {
-        currentPage = 1;
-        loadPackages();
+        if (searchDebounce) clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => {
+            currentPage = 1;
+            loadPackages();
+        }, 300);
     }
 
     function getShipmentInfo(pkg: Package): string {
@@ -277,7 +286,7 @@
             {:else if column.key === 'customer_name'}
                 <span class="text-sm {getCustomerNames(item) !== '-' ? '' : 'text-gray-400'}">{getCustomerNames(item)}</span>
             {:else if column.key === 'items_count'}
-                {item.items?.length || 0}
+                {item.items_count ?? item.items?.length ?? 0}
             {:else if column.key === 'total_quantity'}
                 {formatNumber(item.total_quantity)}
             {:else if column.key === 'weight'}

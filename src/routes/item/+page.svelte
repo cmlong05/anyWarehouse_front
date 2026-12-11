@@ -6,24 +6,47 @@
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import type { BaseItem } from '$lib';
-    import { DataTable, FormInput } from '$lib/components/ui';
+    import { DataTable, FormInput, Pagination } from '$lib/components/ui';
     import { PageContainer, PageHeader } from '$lib/components/layout';
     import { showAlert } from '$lib/stores/dialog.svelte';
-    
-    let { data }: { data: { items: BaseItem[]; searchQuery: string } } = $props();
-    
+
+    let { data }: { data: {
+        items: BaseItem[];
+        searchQuery: string;
+        page: number;
+        pageSize: number;
+        totalCount: number;
+        totalPages: number;
+    } } = $props();
+
     // safely get items array
     let items = $derived(data?.items ?? []);
     let searchQuery = $state('');
     let searchDebounce = $state<ReturnType<typeof setTimeout> | null>(null);
-    
-    // update when data.searchQuery changes
-    $effect(() => {
-        searchQuery = data?.searchQuery ?? '';
-    });
-    
+    let lastSearchQuery: string | undefined;
+
     // selected item IDs
     let selectedItems = $state<Set<number>>(new Set());
+
+    // update when data.searchQuery changes
+    $effect(() => {
+        const nextSearchQuery = data?.searchQuery ?? '';
+        searchQuery = nextSearchQuery;
+        // 首次同步只记录；之后搜索条件变化时清空选择，翻页时保留跨页选择
+        if (lastSearchQuery === undefined) {
+            lastSearchQuery = nextSearchQuery;
+            return;
+        }
+        if (nextSearchQuery !== lastSearchQuery) {
+            lastSearchQuery = nextSearchQuery;
+            selectedItems = new Set();
+        }
+    });
+
+    const currentPageIds = $derived(items.map((item: BaseItem) => item.id));
+    const allCurrentSelected = $derived(
+        items.length > 0 && items.every((item: BaseItem) => selectedItems.has(item.id))
+    );
     
     // table column definitions
     const columns = [
@@ -42,13 +65,24 @@
             } else {
                 params.delete('search');
             }
+            params.delete('page');
             goto(`?${params.toString()}`, { keepFocus: true });
         }, 300);
     }
-    
+
     function clearSearch() {
         searchQuery = '';
         goto('?', { keepFocus: true });
+    }
+
+    function goToPage(nextPage: number) {
+        const params = new URLSearchParams(page.url.searchParams);
+        if (nextPage > 1) {
+            params.set('page', String(nextPage));
+        } else {
+            params.delete('page');
+        }
+        goto(`?${params.toString()}`, { keepFocus: true, noScroll: true });
     }
     
     function viewDetail(item: BaseItem) {
@@ -67,14 +101,16 @@
         selectedItems = newSet;
     }
     
-    // toggle select all/deselect all
+    // toggle select all/deselect all for the current page
     function toggleSelectAll(event: Event) {
         event.stopPropagation();
-        if (selectedItems.size === items.length) {
-            selectedItems = new Set();
+        const next = new Set(selectedItems);
+        if (allCurrentSelected) {
+            currentPageIds.forEach((id) => next.delete(id));
         } else {
-            selectedItems = new Set(items.map((item: BaseItem) => item.id));
+            currentPageIds.forEach((id) => next.add(id));
         }
+        selectedItems = next;
     }
     
     // jump to customer quotation page
@@ -156,7 +192,7 @@
     
     <!-- result statistics box -->
     <div class="mb-4 text-gray-500 text-sm">
-        共 {items.length} 个品项
+        共 {data?.totalCount ?? items.length} 个品项
         {#if selectedItems.size > 0}
             <span class="text-blue-600 font-medium">，已选择 {selectedItems.size} 个</span>
         {/if}
@@ -182,7 +218,7 @@
                     class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
                 />
             {:else if column.key === 'SKU'}
-                <span class="font-mono font-semibold text-blue-500 bg-blue-50 px-2 py-1 rounded">{value}</span>
+                <a href="/item/{item.id}" class="font-mono font-semibold text-blue-500 bg-blue-50 px-2 py-1 rounded hover:underline">{value}</a>
             {:else}
                 {value}
             {/if}
@@ -190,10 +226,10 @@
         
         {#snippet headerCellRender({ column })}
             {#if column.key === 'checkbox'}
-                <input 
-                    type="checkbox" 
-                    checked={items.length > 0 && selectedItems.size === items.length}
-                    indeterminate={selectedItems.size > 0 && selectedItems.size < items.length}
+                <input
+                    type="checkbox"
+                    checked={allCurrentSelected}
+                    indeterminate={!allCurrentSelected && items.some((item: BaseItem) => selectedItems.has(item.id))}
                     onchange={toggleSelectAll}
                     class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
                 />
@@ -202,4 +238,12 @@
             {/if}
         {/snippet}
     </DataTable>
+
+    <Pagination
+        page={data?.page ?? 1}
+        pageSize={data?.pageSize ?? 20}
+        totalCount={data?.totalCount ?? 0}
+        totalPages={data?.totalPages ?? 1}
+        onPageChange={goToPage}
+    />
 </PageContainer>

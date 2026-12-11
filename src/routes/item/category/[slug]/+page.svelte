@@ -10,9 +10,9 @@
     import type { CategoryData } from '$lib';
     
     let { data }: { data: { category_details: CategoryData } } = $props();
-    
+
     const apiClient = new ApiClient();
-    
+
     // 选中的物品 IDs
     let selectedItems = $state<Set<number>>(new Set());
     let showBulkEditModal = $state(false);

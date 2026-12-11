@@ -102,15 +102,8 @@ export class CustomerQuotationAPI extends BaseAPI<
         super('/customer/customer-quotation/');
     }
 
-    /** 获取物品的所有客户报价 */
-    async getByItem(itemId: number): Promise<{
-        item_id: number;
-        sku: string;
-        name: string;
-        quotations: CustomerQuotationBrief[];
-        best_price: string | null;
-        best_price_customer: string | null;
-    }> {
+    /** 获取物品的所有客户报价（后端 by_item 直接返回报价数组） */
+    async getByItem(itemId: number): Promise<CustomerQuotationBrief[]> {
         return this.client.get(`${this.basePath}by_item/`, { item_id: itemId.toString() });
     }
 

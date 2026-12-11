@@ -73,6 +73,6 @@
         {@render children?.()}
     </div>
     {#if error}
-        <span class="text-red-600 text-xs mt-1">{error}</span>
+        <span class="text-red-600 text-xs mt-1" role="alert">{error}</span>
     {/if}
 </div>

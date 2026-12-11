@@ -46,16 +46,16 @@
 - `routes/supplier/quotation/add/+page.svelte`
 -->
 <script lang="ts">
-    export let status: string;
+    let { status }: { status: string } = $props();
 
     const statusMap: Record<string, { label: string; classes: string }> = {
-        pending: { label: '待装箱', classes: 'badge-warning' },
-        sealed: { label: '已封箱', classes: 'badge-success' },
+        pending: { label: '待装箱', classes: 'bg-yellow-100 text-yellow-700' },
+        sealed: { label: '已封箱', classes: 'bg-green-100 text-green-700' },
     };
 
-    const config = statusMap[status] || { label: status, classes: 'badge' };
+    const config = $derived(statusMap[status] || { label: status, classes: 'bg-gray-100 text-gray-600' });
 </script>
 
-<span class="badge {config.classes}">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {config.classes}">
     {config.label}
 </span>

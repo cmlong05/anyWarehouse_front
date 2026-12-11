@@ -3,13 +3,23 @@
  */
 
 /**
+ * 将日期字符串/Date 转为 Date；纯日期字符串按本地时区解析，
+ * 避免 new Date('YYYY-MM-DD') 按 UTC 解析导致西半球时区日期偏移。
+ */
+function toDate(date: string | Date): Date {
+    if (typeof date !== 'string') return date;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return new Date(`${date}T00:00:00`);
+    return new Date(date);
+}
+
+/**
  * 格式化日期时间
  * @param date 日期字符串或 Date 对象
  * @returns 格式化后的字符串 (YYYY-MM-DD HH:mm)
  */
 export function formatDate(date: string | Date | undefined | null): string {
     if (!date) return '-';
-    const d = typeof date === 'string' ? new Date(date) : date;
+    const d = toDate(date);
     if (isNaN(d.getTime())) return '-';
     
     const year = d.getFullYear();
@@ -28,7 +38,7 @@ export function formatDate(date: string | Date | undefined | null): string {
  */
 export function formatDateOnly(date: string | Date | undefined | null): string {
     if (!date) return '-';
-    const d = typeof date === 'string' ? new Date(date) : date;
+    const d = toDate(date);
     if (isNaN(d.getTime())) return '-';
     
     const year = d.getFullYear();
@@ -45,7 +55,7 @@ export function formatDateOnly(date: string | Date | undefined | null): string {
  */
 export function formatDateTime(date: string | Date | undefined | null): string {
     if (!date) return '-';
-    const d = typeof date === 'string' ? new Date(date) : date;
+    const d = toDate(date);
     if (isNaN(d.getTime())) return '-';
     
     const year = d.getFullYear();
@@ -140,7 +150,10 @@ export function formatPercent(value: number | string | undefined | null, decimal
  * @returns 今天的日期字符串
  */
 export function getTodayString(): string {
-    return new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
 }
 
 /**
@@ -194,7 +207,7 @@ export function daysBetween(date1: Date | string, date2: Date | string): number 
  * @returns 是否已过期
  */
 export function isExpired(date: Date | string): boolean {
-    const d = typeof date === 'string' ? new Date(date) : date;
+    const d = toDate(date);
     const now = new Date();
     return d < now;
 }
@@ -205,7 +218,7 @@ export function isExpired(date: Date | string): boolean {
  * @returns 是否在今天之后
  */
 export function isAfterToday(date: Date | string): boolean {
-    const d = typeof date === 'string' ? new Date(date) : date;
+    const d = toDate(date);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     return d > today;

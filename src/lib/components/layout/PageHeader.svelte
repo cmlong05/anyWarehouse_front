@@ -94,7 +94,7 @@
       {#if showBack}
         <button
           type="button"
-          class="btn btn-ghost btn-sm btn-circle"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 transition-colors"
           onclick={handleBack}
           aria-label="返回"
         >

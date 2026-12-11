@@ -5,10 +5,16 @@
  */
 import { config } from '$lib/config';
 
-export interface ApiError {
-    message: string;
+export class ApiError extends Error {
     status: number;
     code?: string;
+
+    constructor(message: string, status: number, code?: string) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+        this.code = code;
+    }
 }
 
 /**
@@ -104,43 +110,39 @@ export class ApiClient {
 
             if (response.status === 401 && typeof window !== 'undefined') {
                 window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
-                throw { message: '未登录', status: 401 } as ApiError;
+                throw new ApiError('未登录', 401);
             }
 
             if (!response.ok) {
-                const error: ApiError = {
-                    message: `HTTP ${response.status}: ${response.statusText}`,
-                    status: response.status,
-                };
-                
+                let message = `HTTP ${response.status}: ${response.statusText}`;
+                let code: string | undefined;
+
                 try {
                     const errorData = await response.json();
-                    error.message = parseDrfError(errorData) || error.message;
-                    error.code = errorData.code;
+                    message = parseDrfError(errorData) || message;
+                    code = errorData.code;
                 } catch {
                     // 如果无法解析错误响应，使用默认错误信息
                 }
 
-                throw error;
+                throw new ApiError(message, response.status, code);
             }
 
             // 处理空响应体（204 No Content 等）
             const text = await response.text();
             if (!text) return undefined as T;
-            return JSON.parse(text);
+            try {
+                return JSON.parse(text) as T;
+            } catch {
+                throw new ApiError('无效的响应格式', response.status);
+            }
         } catch (error) {
             clearTimeout(timeoutId);
-            
-            if (error instanceof Error) {
-                if (error.name === 'AbortError') {
-                    throw {
-                        message: '请求超时',
-                        status: 408,
-                        code: 'TIMEOUT'
-                    } as ApiError;
-                }
+
+            if (error instanceof Error && error.name === 'AbortError') {
+                throw new ApiError('请求超时', 408, 'TIMEOUT');
             }
-            
+
             throw error;
         }
     }
@@ -168,10 +170,11 @@ export class ApiClient {
         }, isFormData);
     }
 
-    async patch<T>(url: string, data?: unknown, isFormData: boolean = false): Promise<T> {
+    async patch<T>(url: string, data?: unknown, isFormData: boolean = false, keepalive: boolean = false): Promise<T> {
         return this.request<T>(url, {
             method: 'PATCH',
             body: data ? (isFormData ? data as FormData : JSON.stringify(data)) : undefined,
+            keepalive,
         }, isFormData);
     }
 
@@ -183,59 +186,7 @@ export class ApiClient {
 
     /** 删除请求 - 不解析响应体（用于返回 204 No Content 的接口） */
     async deleteNoContent(url: string): Promise<void> {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), this.timeout);
-
-        try {
-            const headers: Record<string, string> = {
-                'Content-Type': 'application/json',
-            };
-
-            const csrfToken = this.getCsrfToken();
-            if (csrfToken) {
-                headers['X-CSRFToken'] = csrfToken;
-            }
-
-            const response = await fetch(`${this.baseURL}${url}`, {
-                method: 'DELETE',
-                cache: 'no-store',
-                signal: controller.signal,
-                credentials: 'include',
-                headers,
-            });
-
-            clearTimeout(timeoutId);
-
-            if (!response.ok) {
-                const error: ApiError = {
-                    message: `HTTP ${response.status}: ${response.statusText}`,
-                    status: response.status,
-                };
-
-                try {
-                    const errorData = await response.json();
-                    error.message = parseDrfError(errorData) || error.message;
-                    error.code = errorData.code;
-                } catch {
-                    // Ignore parse failure and keep default message
-                }
-
-                throw error;
-            }
-            // 不解析响应体，直接返回
-        } catch (error) {
-            clearTimeout(timeoutId);
-            if (error instanceof Error) {
-                if (error.name === 'AbortError') {
-                    throw {
-                        message: '请求超时',
-                        status: 408,
-                        code: 'TIMEOUT'
-                    } as ApiError;
-                }
-            }
-            throw error;
-        }
+        return this.request<void>(url, { method: 'DELETE' });
     }
 
     private getCsrfToken(): string {
