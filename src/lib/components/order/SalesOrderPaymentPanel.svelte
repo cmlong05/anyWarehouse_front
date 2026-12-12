@@ -27,7 +27,6 @@
     let paymentToDelete = $state<SalesPaymentAllocation | null>(null);
 
     let availablePayments = $state<SalesPayment[]>([]);
-    let paymentSearch = $state('');
     let selectedPaymentId = $state('');
     let allocateAmount = $state<number | null>(null);
     let allocating = $state(false);
@@ -39,12 +38,35 @@
         }))
     );
 
+    const selectedPayment = $derived(
+        availablePayments.find((payment) => String(payment.id) === selectedPaymentId) ?? null
+    );
+
+    const selectedUnallocated = $derived(
+        selectedPayment ? safeParseFloat(selectedPayment.unallocated_amount) : 0
+    );
+
+    const orderBalanceDue = $derived(
+        safeParseFloat(order.balance_due || order.total_amount || '0')
+    );
+
+    // 完整分摊金额：取收款单未分配余额与订单剩余未收金额的较小值，且不超过订单未收金额
+    const maxAllocatableAmount = $derived(
+        selectedUnallocated > 0 && orderBalanceDue > 0
+            ? Math.min(selectedUnallocated, orderBalanceDue)
+            : 0
+    );
+
+    function fillMaxAllocatable() {
+        if (maxAllocatableAmount <= 0) return;
+        allocateAmount = Number(maxAllocatableAmount.toFixed(2));
+    }
+
     async function loadAvailablePayments() {
         try {
             const response = await salesPaymentAPI.listForManagement({
                 customer_id: order.customer,
                 has_unallocated: 1,
-                search: paymentSearch.trim() || undefined,
                 page_size: 100,
             });
             // 已分摊到本订单的收款单不再作为“可分摊”选项，避免重复分摊被后端拒绝。
@@ -183,33 +205,14 @@
         </button>
     </div>
 
-    {#if availablePayments.length > 0 || paymentSearch}
-        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 mb-6">
-            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    {#if availablePayments.length > 0}
+        <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <div class="mb-4">
                 <h4 class="text-sm font-semibold text-amber-800">从未分配的收款单中分摊</h4>
-                <div class="flex gap-2">
-                    <input
-                        type="text"
-                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none sm:w-64"
-                        placeholder="按流水号/备注搜索"
-                        bind:value={paymentSearch}
-                        onkeydown={(event) => {
-                            if (event.key === 'Enter') {
-                                event.preventDefault();
-                                void loadAvailablePayments();
-                            }
-                        }}
-                    />
-                    <button
-                        type="button"
-                        class="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-100"
-                        onclick={() => void loadAvailablePayments()}
-                    >
-                        搜索
-                    </button>
-                </div>
+                <p class="mt-0.5 text-xs text-amber-600">选择一笔收款单，将未分配金额分摊到本订单。</p>
             </div>
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_170px_auto] md:items-end">
+
+            <div class="rounded-lg border border-amber-200 bg-white p-4">
                 <FormSelect
                     label="未分配收款单"
                     name="allocate-payment"
@@ -218,27 +221,51 @@
                     placeholder="请选择"
                     onchange={(value) => (selectedPaymentId = value)}
                 />
-                <FormField label="分摊金额" for="allocate-amount">
-                    <NumberStepper
-                        id="allocate-amount"
-                        name="allocate-amount"
-                        bind:value={allocateAmount}
-                        min={-9999999999.99}
-                        max={9999999999.99}
-                        step={0.01}
-                        decimalPlaces={2}
-                        placeholder="0.00"
-                        size="form"
-                    />
-                </FormField>
-                <button
-                    type="button"
-                    class="self-end rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    onclick={allocateExisting}
-                    disabled={allocating}
-                >
-                    {allocating ? '分摊中...' : '分摊到本订单'}
-                </button>
+
+                <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                    <FormField label="分摊金额" for="allocate-amount">
+                        <div class="flex items-stretch gap-2">
+                            <NumberStepper
+                                id="allocate-amount"
+                                name="allocate-amount"
+                                bind:value={allocateAmount}
+                                min={-9999999999.99}
+                                max={9999999999.99}
+                                step={0.01}
+                                decimalPlaces={2}
+                                placeholder="0.00"
+                                size="form"
+                            />
+                            <button
+                                type="button"
+                                class="inline-flex h-[45px] shrink-0 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                onclick={fillMaxAllocatable}
+                                disabled={maxAllocatableAmount <= 0 || allocating}
+                                title="取收款单未分配余额与订单剩余未收金额的较小值"
+                            >
+                                全部可分摊
+                            </button>
+                        </div>
+                    </FormField>
+                    <button
+                        type="button"
+                        class="inline-flex h-[45px] items-center justify-center rounded-lg bg-amber-600 px-5 text-sm font-medium text-white transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        onclick={allocateExisting}
+                        disabled={allocating}
+                    >
+                        {allocating ? '分摊中...' : '分摊到本订单'}
+                    </button>
+                </div>
+
+                {#if selectedPayment}
+                    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-amber-100 pt-3 text-xs text-gray-500">
+                        <span>收款余额 <span class="font-medium text-gray-700">{selectedPayment.currency || order.currency || 'CNY'} {selectedUnallocated.toFixed(2)}</span></span>
+                        <span>订单未收 <span class="font-medium text-gray-700">{order.currency || 'CNY'} {orderBalanceDue.toFixed(2)}</span></span>
+                        <span class="text-amber-700">最多可分摊 <span class="font-semibold">{order.currency || 'CNY'} {maxAllocatableAmount.toFixed(2)}</span></span>
+                    </div>
+                {:else}
+                    <p class="mt-3 border-t border-amber-100 pt-3 text-xs text-gray-500">选择收款单后，可查看本单最多可分摊的金额。</p>
+                {/if}
             </div>
         </div>
     {/if}
