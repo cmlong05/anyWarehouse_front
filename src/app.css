@@ -148,121 +148,145 @@ body {
 }
 
 /* 数字步进器 */
-.number-stepper {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--color-gray-300);
-  border-radius: var(--border-radius-sm);
-  background: white;
-  overflow: hidden;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
+/* 移入 components 层，使 Tailwind utilities 可按层叠顺序覆盖 */
+@layer components {
+  .number-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--color-gray-300);
+    border-radius: var(--border-radius-sm);
+    background: white;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
 
-.number-stepper:focus-within {
-  border-color: var(--color-success);
-  box-shadow: 0 0 0 2px rgb(5 150 105 / 0.1);
-}
+  .number-stepper:focus-within {
+    border-color: var(--color-success);
+    box-shadow: 0 0 0 2px rgb(5 150 105 / 0.1);
+  }
 
-.number-stepper.disabled {
-  opacity: 0.6;
-  background: var(--color-gray-100);
-}
+  .number-stepper.disabled {
+    opacity: 0.6;
+    background: var(--color-gray-100);
+  }
 
-.stepper-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: var(--color-gray-50);
-  color: var(--color-gray-600);
-  font-size: 1rem;
-  line-height: 1;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-  user-select: none;
-}
+  .stepper-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: var(--color-gray-50);
+    color: var(--color-gray-600);
+    font-size: 1rem;
+    line-height: 1;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+    user-select: none;
+  }
 
-.stepper-btn:hover:not(:disabled) {
-  background: var(--color-gray-200);
-  color: var(--color-gray-800);
-}
+  .stepper-btn:hover:not(:disabled) {
+    background: var(--color-gray-200);
+    color: var(--color-gray-800);
+  }
 
-.stepper-btn:active:not(:disabled) {
-  background: var(--color-gray-300);
-}
+  .stepper-btn:active:not(:disabled) {
+    background: var(--color-gray-300);
+  }
 
-.stepper-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
+  .stepper-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
 
-.stepper-minus {
-  border-right: 1px solid var(--color-gray-200);
-  border-radius: var(--border-radius-sm) 0 0 var(--border-radius-sm);
-}
+  .stepper-minus {
+    border-right: 1px solid var(--color-gray-200);
+    border-radius: var(--border-radius-sm) 0 0 var(--border-radius-sm);
+  }
 
-.stepper-plus {
-  border-left: 1px solid var(--color-gray-200);
-  border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
-}
+  .stepper-plus {
+    border-left: 1px solid var(--color-gray-200);
+    border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
+  }
 
-.stepper-input {
-  width: 60px;
-  height: 32px;
-  border: none;
-  padding: 0 0.5rem;
-  font-size: var(--font-size-sm);
-  text-align: center;
-  background: transparent;
-  outline: none;
-}
+  .stepper-input {
+    width: 60px;
+    height: 32px;
+    border: none;
+    padding: 0 0.5rem;
+    font-size: var(--font-size-sm);
+    text-align: center;
+    background: transparent;
+    outline: none;
+  }
 
-.stepper-input::-webkit-outer-spin-button,
-.stepper-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  appearance: none;
-  margin: 0;
-}
+  .stepper-input::-webkit-outer-spin-button,
+  .stepper-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+  }
 
-.stepper-input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
+  .stepper-input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 
-/* 步进器尺寸变体 */
-.stepper-sm .stepper-btn {
-  width: 24px;
-  height: 28px;
-  font-size: 0.875rem;
-}
+  /* 步进器尺寸变体 */
+  .stepper-sm .stepper-btn {
+    width: 24px;
+    height: 28px;
+    font-size: 0.875rem;
+  }
 
-.stepper-sm .stepper-input {
-  width: 50px;
-  height: 28px;
-  font-size: var(--font-size-xs);
-}
+  .stepper-sm .stepper-input {
+    width: 50px;
+    height: 28px;
+    font-size: var(--font-size-xs);
+  }
 
-/* 匹配同排 py-2 + text-sm 输入框在 20px 根字号下的 47px 总高度 */
-.stepper-form .stepper-btn,
-.stepper-form .stepper-input {
-  height: 45px;
-}
+  /* 匹配同排 py-2 + text-sm 输入框在 20px 根字号下的 47px 总高度 */
+  .stepper-form .stepper-btn,
+  .stepper-form .stepper-input {
+    height: 45px;
+  }
 
-.stepper-lg .stepper-btn {
-  width: 36px;
-  height: 40px;
-  font-size: 1.125rem;
-}
+  /* 加宽输入框：约容纳 12 个字符 */
+  .stepper-wide .stepper-input {
+    width: calc(12ch + 1rem);
+  }
 
-.stepper-lg .stepper-input {
-  width: 80px;
-  height: 40px;
-  font-size: var(--font-size-base);
+  .stepper-lg .stepper-btn {
+    width: 36px;
+    height: 40px;
+    font-size: 1.125rem;
+  }
+
+  .stepper-lg .stepper-input {
+    width: 80px;
+    height: 40px;
+    font-size: var(--font-size-base);
+  }
+
+  /* 暗色步进器覆盖（原位于暗色区块，移入 components 层） */
+  [data-theme='dark'] .number-stepper {
+    background: #1f2937;
+  }
+  [data-theme='dark'] .stepper-btn {
+    background: #374151;
+    color: #c9d2dc;
+  }
+  [data-theme='dark'] .stepper-btn:hover:not(:disabled) {
+    background: #4b5568;
+    color: #f1f4f8;
+  }
+  [data-theme='dark'] .stepper-input {
+    color: #dde4ec;
+  }
 }
 
 /* Svelecte 全局样式覆盖（第三方组件，无法通过 Tailwind 类直达内部 DOM） */
@@ -482,23 +506,9 @@ body {
 [data-theme='dark'] .hover\:text-emerald-800:hover { color: #d1fae5; }
 [data-theme='dark'] .hover\:text-amber-800:hover { color: #fef3c7; }
 
-/* 表单/步进器（app.css 内硬编码白色背景的组件） */
+/* 表单（app.css 内硬编码白色背景的组件） */
 [data-theme='dark'] .input-number {
   background: #1f2937;
-  color: #dde4ec;
-}
-[data-theme='dark'] .number-stepper {
-  background: #1f2937;
-}
-[data-theme='dark'] .stepper-btn {
-  background: #374151;
-  color: #c9d2dc;
-}
-[data-theme='dark'] .stepper-btn:hover:not(:disabled) {
-  background: #4b5568;
-  color: #f1f4f8;
-}
-[data-theme='dark'] .stepper-input {
   color: #dde4ec;
 }
 [data-theme='dark'] .input-number::placeholder {

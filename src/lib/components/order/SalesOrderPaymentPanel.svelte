@@ -235,6 +235,7 @@
                                 decimalPlaces={2}
                                 placeholder="0.00"
                                 size="form"
+                                class="stepper-wide"
                             />
                             <button
                                 type="button"
