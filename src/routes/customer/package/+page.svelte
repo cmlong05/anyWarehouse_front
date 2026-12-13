@@ -15,14 +15,26 @@
     import Plus from 'lucide-svelte/icons/plus';
     import PackageCheck from 'lucide-svelte/icons/package-check';
     import PackageOpen from 'lucide-svelte/icons/package-open';
-    import { DataTable, Pagination, FilterPanel, FormField, FormInput } from '$lib/components/ui';
+    import { DataTable, FilterPanel, FormField, FormInput } from '$lib/components/ui';
     import { PageContainer, PageHeader } from '$lib/components/layout';
     import Svelecte from 'svelecte';
-    let packages = $state<Package[]>([]);
+    let loadedPackages = $state<Package[]>([]);
     let loading = $state(true);
+    let loadingMore = $state(false);
+    let hasMore = $state(true);
+    let nextPage = $state(1);
     let error = $state('');
     let searchQuery = $state('');
     let customerIdFilter = $state('');
+    // 默认隐藏「已封箱且已签收」的包裹（参考快递单号页的「隐藏已关联且已签收」）
+    let hideSealedDelivered = $state(true);
+
+    // 过滤后的展示数据
+    const packages = $derived(
+        loadedPackages.filter((pkg) =>
+            !(hideSealedDelivered && pkg.status === 'sealed' && pkg.overall_status === 'delivered')
+        )
+    );
 
     // 客户下拉选项（参考销售订单）
     let customers = $state<CustomerBrief[]>([]);
@@ -37,10 +49,7 @@
             logger.error('加载客户失败:', err);
         }
     }
-    let totalCount = $state(0);
-    let currentPage = $state(1);
-    let pageSize = $state(20);
-    
+
     // 删除相关状态
     let deleteId = $state<number | null>(null);
     let deletePackageNo = $state('');
@@ -54,27 +63,79 @@
 
     // 请求序号：只采纳最后一次搜索/翻页的响应
     let loadToken = 0;
+
+    function observeSentinel(node: HTMLElement) {
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0]?.isIntersecting) loadMore();
+        }, { rootMargin: '200px' });
+        observer.observe(node);
+        return {
+            destroy() {
+                observer.disconnect();
+            }
+        };
+    }
+
+    // 重置并加载第一页（搜索/客户筛选变化或刷新时调用）
     async function loadPackages() {
         const token = ++loadToken;
+        loading = true;
+        loadingMore = false;
+        error = '';
+        loadedPackages = [];
+        nextPage = 1;
+        hasMore = true;
         try {
-            loading = true;
-            error = '';
             const response = await packageAPI.getList({
                 search: searchQuery || undefined,
                 customer_id: customerIdFilter ? Number(customerIdFilter) : undefined,
-                page: currentPage,
-                page_size: pageSize,
+                page: 1,
+                page_size: 20,
                 ordering: '-created_at'
             });
             if (token !== loadToken) return;
-            packages = response.results;
-            totalCount = response.count;
+            loadedPackages = response.results || [];
+            hasMore = Boolean(response.next) && loadedPackages.length > 0;
+            nextPage = 2;
         } catch (err) {
             if (token !== loadToken) return;
             error = getErrorMessage(err, '加载包裹列表失败');
             logger.error('Load error:', err);
+            hasMore = false;
         } finally {
             if (token === loadToken) loading = false;
+        }
+    }
+
+    // 加载下一页，追加到列表
+    async function loadMore() {
+        if (loading || loadingMore || !hasMore) return;
+        const token = loadToken;
+        loadingMore = true;
+        try {
+            const response = await packageAPI.getList({
+                search: searchQuery || undefined,
+                customer_id: customerIdFilter ? Number(customerIdFilter) : undefined,
+                page: nextPage,
+                page_size: 20,
+                ordering: '-created_at'
+            });
+            if (token !== loadToken) return;
+            const results = response.results || [];
+            if (results.length === 0) {
+                hasMore = false;
+                return;
+            }
+            loadedPackages = [...loadedPackages, ...results];
+            hasMore = Boolean(response.next);
+            nextPage += 1;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载包裹列表失败');
+            logger.error('Load more error:', err);
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loadingMore = false;
         }
     }
 
@@ -90,7 +151,6 @@
     function handleSearch() {
         if (searchDebounce) clearTimeout(searchDebounce);
         searchDebounce = setTimeout(() => {
-            currentPage = 1;
             loadPackages();
         }, 300);
     }
@@ -198,8 +258,6 @@
         }
     });
 
-    const totalPages = $derived(Math.ceil(totalCount / pageSize));
-
     const columns = [
         { key: 'package_no', title: '包裹编号' },
         { key: 'status', title: '状态', width: '60px' },
@@ -240,7 +298,7 @@
         <Alert error={{ message: error }} />
     {/if}
 
-    <FilterPanel onReset={() => { searchQuery = ''; customerIdFilter = ''; handleSearch(); }}>
+    <FilterPanel onReset={() => { searchQuery = ''; customerIdFilter = ''; hideSealedDelivered = true; handleSearch(); }}>
         <FormInput
             label="搜索"
             name="search"
@@ -268,6 +326,14 @@
                 />
             </div>
         </FormField>
+        <label class="inline-flex items-center gap-2 pb-2 text-sm text-gray-700 cursor-pointer whitespace-nowrap">
+            <input
+                type="checkbox"
+                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                bind:checked={hideSealedDelivered}
+            />
+            <span>隐藏已封箱且已签收</span>
+        </label>
     </FilterPanel>
 
     <DataTable
@@ -349,12 +415,12 @@
         {/snippet}
     </DataTable>
 
-    <Pagination
-        page={currentPage}
-        {totalCount}
-        {totalPages}
-        onPageChange={(p) => { currentPage = p; loadPackages(); }}
-    />
+    {#if loadingMore}
+        <div class="py-4 text-center text-sm text-gray-400">加载中...</div>
+    {/if}
+    {#if hasMore}
+        <div use:observeSentinel class="h-1"></div>
+    {/if}
 </PageContainer>
 
 <!-- 删除确认弹窗 -->
