@@ -41,6 +41,9 @@ html {
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.25rem;
   --font-size-2xl: 1.5rem;
+
+  /* 常规输入控件统一高度：与 Svelecte 选择框外框高度一致（约 40px） */
+  --control-height: calc(var(--font-size-sm) * 1.6 + 12px);
   
   /* 边框圆角 */
   --border-radius-sm: 0.25rem;
@@ -289,11 +292,44 @@ body {
   }
 }
 
-/* Svelecte 全局样式覆盖（第三方组件，无法通过 Tailwind 类直达内部 DOM） */
-.svelecte-control {
+/* Svelecte 全局样式覆盖（第三方组件，无法通过 Tailwind 类直达内部 DOM）
+ * 统一所有下拉控件高度：对齐快递单号管理页的两个筛选下拉。
+ * 注意：Svelecte 的 class 属性默认值为 svelecte-control，但传入自定义 class
+ * （如 w-full / flex-1）会覆盖该默认值，导致这些控件丢失下方样式、高度不一致。
+ * 因此改用根节点始终存在的 .svelecte 作为选择器。 */
+.svelecte {
   border: 1px solid var(--color-gray-300) !important;
   border-radius: var(--border-radius-md) !important;
   font-size: var(--font-size-sm);
+  line-height: 1.6;
+  /* 锁定空状态与聚焦/输入后的高度一致：
+   * Svelecte 未聚焦时 .sv-input--sizer 为 absolute（不占高度），
+   * 聚焦后变 relative，会多撑出一个行高，导致控件点进去后变高。
+   * min-height = 行高(1.6 × --font-size-sm) + 上下内边距 8px + 边框 2px。 */
+  --sv-min-height: calc(var(--font-size-sm) * 1.6 + 10px);
+}
+
+/* ========== 统一常规输入控件高度 ==========
+ * 让文本框 / 搜索框 / 日期 / 数字等常规输入，高度与 Svelecte 选择框一致（约 40px）。
+ * Svelecte 可见外框 = 文本行高(1.6 × --font-size-sm) + 选择区内边距 8px
+ *   + 控件边框 2px + 根边框 2px，对应 --control-height = 1.4rem + 12px = 40px。
+ * 采用「排除非文本 type」而非白名单，以同时覆盖省略 type 的默认文本输入框。
+ * 排除：首页大搜索框、Svelecte 内部输入、数字步进器、表格内联/紧凑控件
+ *   （精确匹配 py-1 / py-0 / text-xs / border-0 类名），以及复选框/单选/文件/颜色/范围等。 */
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='range']):not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not(.home-search):not(.sv-input--text):not(.stepper-input):not([class~='py-1']):not([class~='py-0']):not([class~='text-xs']):not([class~='border-0']),
+select:not(.stepper-input):not(.sv-hidden-element) {
+  height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 统一与输入框同排的标准操作按钮高度（约 40px）。
+ * 仅匹配带常规纵向内边距的 <button>；排除菜单/列表项按钮（text-left、justify-between）、
+ * 小号按钮（text-xs）以及已显式指定高度的按钮，避免影响导航菜单、表格行小按钮等。 */
+button:where([class~='py-1.5'], [class~='py-2'], [class~='py-2.5'], [class~='py-3']):not([class~='text-xs']):not([class~='text-left']):not([class~='justify-between']):not([class~='h-6']):not([class~='h-7']):not([class~='h-8']):not([class~='h-9']) {
+  min-height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 /* 全局细滚动条：低饱和度，悬停时显现 */

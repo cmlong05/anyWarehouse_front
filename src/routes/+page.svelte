@@ -90,7 +90,7 @@
                     bind:value={searchQuery}
                     oninput={handleInput}
                     placeholder="搜索商品名称、SKU、编号或描述..."
-                    class="w-full py-3 pr-10 pl-4 text-base border-2 border-gray-200 rounded-md outline-none transition-colors focus:border-blue-500"
+                    class="home-search w-full py-3 pr-10 pl-4 text-base border-2 border-gray-200 rounded-md outline-none transition-colors focus:border-blue-500"
                     autocomplete="off"
                 />
                 {#if isSearching}
