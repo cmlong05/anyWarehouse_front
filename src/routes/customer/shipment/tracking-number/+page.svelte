@@ -7,6 +7,7 @@
     import { goto } from '$app/navigation';
     import { page } from '$app/state';
     import { trackingNumberAPI } from '$lib/api';
+    import Svelecte from 'svelecte';
     import { formatDate, getErrorMessage, hasChangedFields } from '$lib/utils';
     import type { LogisticsStatus, TrackingNumber } from '$lib/shipmentTypes';
     import { Alert, Loading } from '$lib/components';
@@ -16,27 +17,29 @@
     import TrackingNumberDetailModal from '$lib/components/shipment/TrackingNumberDetailModal.svelte';
     import Plus from 'lucide-svelte/icons/plus';
 
-    let trackingNumbers: TrackingNumber[] = [];
+    let loadedTrackingNumbers: TrackingNumber[] = [];
+    let trackingNumbers: TrackingNumber[] = [];  // 过滤后的展示数据
     let loading = true;
+    let loadingMore = false;
+    let hasMore = true;
+    let nextPage = 1;
     let error = '';
     let success = '';
-    let truncated = false;
     let loadToken = 0;
     
-    // 筛选条件
-    let linkedFilter = '';      // 关联状态
-    let logisticsFilter = '';   // 物流状态
-    
+    // 筛选条件（多选，空数组表示全部）
+    let linkedFilter: string[] = [];      // 关联状态
+    let logisticsFilter: string[] = [];   // 物流状态
+    let hideLinkedDelivered = true;  // 默认隐藏已关联且已签收
+
     // 关联状态选项
     const linkedOptions = [
-        { value: '', label: '全部' },
         { value: 'false', label: '未关联' },
         { value: 'true', label: '已关联' },
     ];
-    
+
     // 物流状态选项
     const logisticsOptions = [
-        { value: '', label: '全部' },
         { value: 'pending', label: '待揽收' },
         { value: 'collected', label: '已揽收' },
         { value: 'in_transit', label: '运输中' },
@@ -124,53 +127,90 @@
         ? false
         : hasChangedFields(formData, initialFormData, formFields);
 
+    // 关联状态与「隐藏已关联且已签收」均为前端过滤（is_linked 是计算字段）
+    $: trackingNumbers = loadedTrackingNumbers.filter((tn) => {
+        if (hideLinkedDelivered && tn.is_linked && tn.logistics_status === 'delivered') return false;
+        if (linkedFilter.length === 1) {
+            const wantLinked = linkedFilter[0] === 'true';
+            if (tn.is_linked !== wantLinked) return false;
+        }
+        return true;
+    });
+
     onMount(async () => {
         await loadTrackingNumbers();
         const openId = page.url.searchParams.get('open');
         if (openId) {
             const id = Number(openId);
             if (Number.isFinite(id) && id > 0) {
-                const target = trackingNumbers.find((tn) => tn.id === id) ?? ({ id } as TrackingNumber);
+                const target = loadedTrackingNumbers.find((tn) => tn.id === id) ?? ({ id } as TrackingNumber);
                 await openDetailModal(target);
             }
         }
     });
 
+    function observeSentinel(node: HTMLElement) {
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0]?.isIntersecting) loadMore();
+        }, { rootMargin: '200px' });
+        observer.observe(node);
+        return {
+            destroy() {
+                observer.disconnect();
+            }
+        };
+    }
+
+    // 重置并加载第一页（筛选条件变化或刷新时调用）
     async function loadTrackingNumbers() {
         const token = ++loadToken;
+        loading = true;
+        loadingMore = false;
+        error = '';
+        loadedTrackingNumbers = [];
+        nextPage = 1;
+        hasMore = true;
         try {
-            loading = true;
-            error = '';
-            const params: Record<string, string> = { page_size: '100' };
-            if (logisticsFilter) params.logistics_status = logisticsFilter;
-
-            // 后端 is_linked 为计算字段、不支持服务端过滤，因此拉取全部分页后再过滤，
-            // 避免只处理第一页导致数据缺失（上限 20 页防御）。
-            const all: TrackingNumber[] = [];
-            let pageNumber = 1;
-            let hasMore = false;
-            while (pageNumber <= 20) {
-                const response = await trackingNumberAPI.list({ ...params, page: String(pageNumber) });
-                // 期间用户改了筛选条件，丢弃旧结果
-                if (token !== loadToken) return;
-                all.push(...(response.results || []));
-                hasMore = Boolean(response.next);
-                if (!hasMore) break;
-                pageNumber += 1;
-            }
-            truncated = hasMore;
-
-            let results = all;
-            // 关联状态在前端过滤（is_linked 是计算字段）
-            if (linkedFilter === 'true') results = results.filter(tn => tn.is_linked);
-            else if (linkedFilter === 'false') results = results.filter(tn => !tn.is_linked);
-
-            trackingNumbers = results;
+            const params: Record<string, string> = { page_size: '20', page: '1' };
+            if (logisticsFilter.length > 0) params.logistics_status = logisticsFilter.join(',');
+            const response = await trackingNumberAPI.list(params);
+            if (token !== loadToken) return;
+            loadedTrackingNumbers = response.results || [];
+            hasMore = Boolean(response.next) && loadedTrackingNumbers.length > 0;
+            nextPage = 2;
         } catch (err) {
             if (token !== loadToken) return;
             error = getErrorMessage(err, '加载快递单号失败');
+            hasMore = false;
         } finally {
             if (token === loadToken) loading = false;
+        }
+    }
+
+    // 加载下一页，追加到列表
+    async function loadMore() {
+        if (loading || loadingMore || !hasMore) return;
+        const token = loadToken;
+        loadingMore = true;
+        try {
+            const params: Record<string, string> = { page_size: '20', page: String(nextPage) };
+            if (logisticsFilter.length > 0) params.logistics_status = logisticsFilter.join(',');
+            const response = await trackingNumberAPI.list(params);
+            if (token !== loadToken) return;
+            const results = response.results || [];
+            if (results.length === 0) {
+                hasMore = false;
+                return;
+            }
+            loadedTrackingNumbers = [...loadedTrackingNumbers, ...results];
+            hasMore = Boolean(response.next);
+            nextPage += 1;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载快递单号失败');
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loadingMore = false;
         }
     }
 
@@ -430,32 +470,47 @@
     <!-- 筛选栏 -->
     <div class="bg-white rounded-lg shadow p-4 mb-6">
         <div class="flex flex-wrap gap-4 items-end">
-            <div class="w-full md:w-36">
-                <label class="block text-sm font-medium text-gray-700 mb-1" for="linkedFilter">关联状态</label>
-                <select
-                    id="linkedFilter"
-                    class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            <div class="w-full md:w-56">
+                <div class="block text-sm font-medium text-gray-700 mb-1">关联状态</div>
+                <Svelecte
+                    options={linkedOptions}
                     bind:value={linkedFilter}
-                    on:change={loadTrackingNumbers}
-                >
-                    {#each linkedOptions as option}
-                        <option value={option.value}>{option.label}</option>
-                    {/each}
-                </select>
+                    multiple={true}
+                    emitValues={true}
+                    closeAfterSelect={false}
+                    keepSelectionInList={false}
+                    collapseSelection={null}
+                    valueField="value"
+                    labelField="label"
+                    placeholder="选择关联状态"
+                    class="svelecte-control"
+                />
             </div>
-            <div class="w-full md:w-40">
-                <label class="block text-sm font-medium text-gray-700 mb-1" for="logisticsFilter">物流状态</label>
-                <select
-                    id="logisticsFilter"
-                    class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            <div class="w-full md:w-64">
+                <div class="block text-sm font-medium text-gray-700 mb-1">物流状态</div>
+                <Svelecte
+                    options={logisticsOptions}
                     bind:value={logisticsFilter}
-                    on:change={loadTrackingNumbers}
-                >
-                    {#each logisticsOptions as option}
-                        <option value={option.value}>{option.label}</option>
-                    {/each}
-                </select>
+                    multiple={true}
+                    emitValues={true}
+                    closeAfterSelect={false}
+                    keepSelectionInList={false}
+                    collapseSelection={null}
+                    valueField="value"
+                    labelField="label"
+                    placeholder="选择物流状态"
+                    onChange={loadTrackingNumbers}
+                    class="svelecte-control"
+                />
             </div>
+            <label class="inline-flex items-center gap-2 text-sm text-gray-700 pb-2 cursor-pointer whitespace-nowrap">
+                <input
+                    type="checkbox"
+                    class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    bind:checked={hideLinkedDelivered}
+                />
+                <span>隐藏已关联且已签收</span>
+            </label>
             <button
                 class="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors whitespace-nowrap"
                 on:click={loadTrackingNumbers}
@@ -468,16 +523,11 @@
         </div>
     </div>
 
-    {#if truncated}
-        <div class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
-            快递单号超过单次加载上限（2000 条），仅显示前 2000 条，请使用物流状态筛选缩小范围。
-        </div>
-    {/if}
-
     <!-- 数据表格 -->
     {#if loading}
         <Loading />
-    {:else if trackingNumbers?.length === 0}
+    {:else}
+        {#if trackingNumbers?.length === 0}
         <div class="bg-white rounded-lg shadow p-12 text-center">
             <div class="text-gray-300 mb-4">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -571,6 +621,14 @@
                 </tbody>
             </table>
         </div>
+        {/if}
+
+        {#if loadingMore}
+            <div class="text-center text-sm text-gray-400 py-4">加载中...</div>
+        {/if}
+        {#if hasMore}
+            <div use:observeSentinel class="h-1"></div>
+        {/if}
     {/if}
 </div>
 
