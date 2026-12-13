@@ -6,21 +6,37 @@
     import { logger } from '$lib/logger';
     import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { packageAPI } from '$lib/api';
+    import { packageAPI, customerAPI } from '$lib/api';
     import { formatNumber, safeParseFloat, getErrorMessage } from '$lib/utils';
     import type { Package } from '$lib/shipmentTypes';
+    import type { CustomerBrief } from '$lib';
     import { Alert } from '$lib/components';
     import { BaseModal } from '$lib/components/modal';
     import Plus from 'lucide-svelte/icons/plus';
     import PackageCheck from 'lucide-svelte/icons/package-check';
     import PackageOpen from 'lucide-svelte/icons/package-open';
-    import { DataTable, Pagination, FilterPanel, FormInput } from '$lib/components/ui';
+    import { DataTable, Pagination, FilterPanel, FormField, FormInput } from '$lib/components/ui';
     import { PageContainer, PageHeader } from '$lib/components/layout';
+    import Svelecte from 'svelecte';
     let packages = $state<Package[]>([]);
     let loading = $state(true);
     let error = $state('');
     let searchQuery = $state('');
-    let customerNameFilter = $state('');
+    let customerIdFilter = $state('');
+
+    // 客户下拉选项（参考销售订单）
+    let customers = $state<CustomerBrief[]>([]);
+    const customerOptions = $derived(
+        customers.map(c => ({ value: c.id.toString(), label: c.name }))
+    );
+
+    async function loadCustomers() {
+        try {
+            customers = await customerAPI.listBrief();
+        } catch (err) {
+            logger.error('加载客户失败:', err);
+        }
+    }
     let totalCount = $state(0);
     let currentPage = $state(1);
     let pageSize = $state(20);
@@ -32,6 +48,7 @@
     let deleting = $state(false);
 
     onMount(() => {
+        loadCustomers();
         loadPackages();
     });
 
@@ -44,7 +61,7 @@
             error = '';
             const response = await packageAPI.getList({
                 search: searchQuery || undefined,
-                customer_name: customerNameFilter || undefined,
+                customer_id: customerIdFilter ? Number(customerIdFilter) : undefined,
                 page: currentPage,
                 page_size: pageSize,
                 ordering: '-created_at'
@@ -223,7 +240,7 @@
         <Alert error={{ message: error }} />
     {/if}
 
-    <FilterPanel onReset={() => { searchQuery = ''; customerNameFilter = ''; handleSearch(); }}>
+    <FilterPanel onReset={() => { searchQuery = ''; customerIdFilter = ''; handleSearch(); }}>
         <FormInput
             label="搜索"
             name="search"
@@ -231,13 +248,26 @@
             placeholder="包裹编号、快递单号..."
             oninput={(v) => { searchQuery = v; handleSearch(); }}
         />
-        <FormInput
-            label="客户名称"
-            name="customer_name"
-            value={customerNameFilter}
-            placeholder="按客户名称筛选..."
-            oninput={(v) => { customerNameFilter = v; handleSearch(); }}
-        />
+        <FormField label="客户" for="package-customer">
+            <div class="min-w-[190px]">
+                <Svelecte
+                    inputId="package-customer"
+                    options={customerOptions}
+                    value={customerIdFilter || null}
+                    valueAsObject={false}
+                    emitValues={true}
+                    valueField="value"
+                    labelField="label"
+                    placeholder="全部客户"
+                    searchable={true}
+                    clearable={true}
+                    onChange={(value: unknown) => {
+                        customerIdFilter = value ? String(value) : '';
+                        handleSearch();
+                    }}
+                />
+            </div>
+        </FormField>
     </FilterPanel>
 
     <DataTable
