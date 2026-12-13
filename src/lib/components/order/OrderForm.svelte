@@ -562,16 +562,15 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="space-y-1.5">
                 <label for="priority" class="text-sm font-medium text-gray-700">优先级</label>
-                <select 
-                    id="priority" 
-                    bind:value={formData.priority} 
+                <Svelecte
+                    inputId="priority"
+                    options={priorityOptions}
+                    bind:value={formData.priority}
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
                     disabled={loading}
-                    class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
-                >
-                    {#each priorityOptions as option}
-                        <option value={option.value}>{option.label}</option>
-                    {/each}
-                </select>
+                />
             </div>
             
             <div class="space-y-1.5">

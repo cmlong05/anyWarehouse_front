@@ -39,7 +39,8 @@
      * 通用选择框组件
      */
     import FormField from './FormField.svelte';
-    
+    import Svelecte from 'svelecte';
+
     interface Option {
         value: string;
         label: string;
@@ -79,29 +80,28 @@
         onchange
     }: Props = $props();
     
-    function handleChange(e: Event) {
-        const target = e.target as HTMLSelectElement;
-        onchange?.(target.value);
+    // 选项含空值项（如“全部状态”）时，空字符串是合法选中值；
+    // 否则把它当作未选择，交给 placeholder 展示。
+    const hasEmptyOption = $derived(options.some((option) => option.value === ''));
+    const selectValue = $derived(value === '' && !hasEmptyOption ? null : value);
+
+    function handleChange(selected: unknown) {
+        onchange?.(selected == null ? '' : String(selected));
     }
 </script>
 
 <FormField {label} for={name} {required} {error} {fullWidth} class="min-w-[140px] {className}">
-    <select
-        id={name}
+    <Svelecte
+        inputId={name}
         {name}
-        {value}
+        options={options}
+        value={selectValue}
+        valueField="value"
+        labelField="label"
+        disabledField="disabled"
+        placeholder={placeholder || '请选择'}
         {disabled}
-        onchange={handleChange}
-        class="w-full h-10 px-3 py-2 border border-gray-300 rounded-md text-sm transition-all duration-150 ease-in-out focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-70 bg-white cursor-pointer appearance-none pr-10"
-        style="background-image: url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e&quot;); background-position: right 0.5rem center; background-repeat: no-repeat; background-size: 1.5em 1.5em;"
-    >
-        {#if placeholder}
-            <option value="" disabled selected={!value}>{placeholder}</option>
-        {/if}
-        {#each options as option}
-            <option value={option.value} disabled={option.disabled}>
-                {option.label}
-            </option>
-        {/each}
-    </select>
+        emitValues
+        onChange={handleChange}
+    />
 </FormField>

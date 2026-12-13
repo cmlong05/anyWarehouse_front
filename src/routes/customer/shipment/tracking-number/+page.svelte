@@ -713,15 +713,14 @@
                         <label class="block text-sm font-medium text-gray-700 mb-1" for="logisticsStatus">
                             物流状态 <span class="text-red-500">*</span>
                         </label>
-                        <select
-                            id="logisticsStatus"
-                            class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        <Svelecte
+                            inputId="logisticsStatus"
+                            options={logisticsFormOptions}
                             bind:value={formData.logistics_status}
-                        >
-                            {#each logisticsFormOptions as option}
-                                <option value={option.value}>{option.label}</option>
-                            {/each}
-                        </select>
+                            valueField="value"
+                            labelField="label"
+                            searchable={false}
+                        />
                     </div>
                 </div>
 

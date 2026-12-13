@@ -1,10 +1,10 @@
 <script lang="ts">
     import { itemBOMAPI } from '$lib/api';
-    import { buildContainerRelationSearchOptions } from '$lib/utils';
     import type { DisassemblyPreview, AssemblyAllocation } from '$lib';
     import { Alert } from '$lib/components';
     import { BaseModal } from '$lib/components/modal';
     import { NumberStepper } from '$lib/components/ui';
+    import Svelecte from 'svelecte';
 
     interface Props {
         itemId: number;
@@ -32,10 +32,6 @@
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let allocations = $state<Record<number, Record<number, number>>>({});
     let newContainerSelections = $state<Record<number, number | null>>({});
-
-    const containerOptions = $derived(
-        preview ? buildContainerRelationSearchOptions(preview.all_containers) : []
-    );
 
     $effect(() => {
         if (show && initialPreview) {
@@ -185,16 +181,17 @@
                             </div>
                             <div class="flex-1">
                                 <span class="block text-xs font-medium text-gray-500 mb-1">来源容器</span>
-                                <select
-                                    value={sourceContainerId ?? ''}
-                                    onchange={(e) => sourceContainerId = parseInt(e.currentTarget.value) || null}
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                >
-                                    <option value="">选择成品来源容器</option>
-                                    {#each preview.storages as s}
-                                        <option value={s.container_id}>{s.container_fastCode} · {s.container_mark || ''} ({s.quantity} 件)</option>
-                                    {/each}
-                                </select>
+                                <Svelecte
+                                    options={preview.storages.map((s) => ({ value: s.container_id, label: `${s.container_fastCode} · ${s.container_mark || ''} (${s.quantity} 件)` }))}
+                                    value={sourceContainerId ?? null}
+                                    valueField="value"
+                                    labelField="label"
+                                    placeholder="选择成品来源容器"
+                                    searchable={false}
+                                    clearable
+                                    emitValues
+                                    onChange={(v: unknown) => sourceContainerId = v == null || v === '' ? null : Number(v)}
+                                />
                             </div>
                             <div class="text-xs text-gray-400 whitespace-nowrap">
                                 共 {preview.components.length} 种组件 · 拆分 {refreshQuantity} 件
@@ -277,16 +274,18 @@
                             </table>
 
                             <div class="flex gap-2 mt-2 px-4 pb-2">
-                                <select
-                                    value={newContainerSelections[comp.component_item_id] ?? ''}
-                                    onchange={(e) => newContainerSelections = { ...newContainerSelections, [comp.component_item_id]: parseInt(e.currentTarget.value) || null }}
-                                    class="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
-                                >
-                                    <option value="">+ 添加容器</option>
-                                    {#each availableContainersFor(comp.component_item_id) as opt}
-                                        <option value={opt.value}>{opt.label}</option>
-                                    {/each}
-                                </select>
+                                <Svelecte
+                                    class="flex-1"
+                                    options={availableContainersFor(comp.component_item_id)}
+                                    value={newContainerSelections[comp.component_item_id] ?? null}
+                                    valueField="value"
+                                    labelField="label"
+                                    placeholder="+ 添加容器"
+                                    searchable={false}
+                                    clearable
+                                    emitValues
+                                    onChange={(v: unknown) => newContainerSelections = { ...newContainerSelections, [comp.component_item_id]: v == null || v === '' ? null : Number(v) }}
+                                />
                                 <button
                                     onclick={() => addContainerRow(comp.component_item_id)}
                                     disabled={!newContainerSelections[comp.component_item_id]}

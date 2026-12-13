@@ -8,6 +8,7 @@
     import type { ShipmentStatus } from '$lib/shipmentTypes';
     import { SHIPMENT_STATUS_CHOICES } from '$lib/shipmentTypes';
     import type { SalesOrderBrief } from '$lib/index';
+    import Svelecte from 'svelecte';
 
     interface Props {
         shipmentNo: string;
@@ -50,11 +51,15 @@
             <label class="block mb-1" for="status">
                 <span class="text-sm text-gray-700 font-bold">状态</span>
             </label>
-            <select id="status" class="w-full px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed" bind:value={status} disabled>
-                {#each SHIPMENT_STATUS_CHOICES as choice}
-                    <option value={choice.value}>{choice.label}</option>
-                {/each}
-            </select>
+            <Svelecte
+                inputId="status"
+                options={SHIPMENT_STATUS_CHOICES}
+                bind:value={status}
+                valueField="value"
+                labelField="label"
+                searchable={false}
+                disabled
+            />
             <span class="text-xs text-gray-500 mt-1 block">状态变更请使用操作按钮</span>
         </div>
     {/if}
@@ -77,20 +82,17 @@
                 {/if}
             </div>
         {:else}
-            <select 
-                id="orderSelect"
-                class="w-full px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed" 
+            <Svelecte
+                inputId="orderSelect"
+                options={availableOrders.map((order) => ({ value: order.id, label: `${order.order_number} - ${order.customer_name} (${order.total_quantity}件)` }))}
                 bind:value={selectedOrderId}
-                onchange={() => selectedOrderId && onOrderSelect(selectedOrderId)}
+                valueField="value"
+                labelField="label"
+                placeholder="请选择订单"
                 disabled={mode === 'edit'}
-            >
-                <option value={null}>请选择订单</option>
-                {#each availableOrders as order}
-                    <option value={order.id}>
-                        {order.order_number} - {order.customer_name} ({order.total_quantity}件)
-                    </option>
-                {/each}
-            </select>
+                emitValues
+                onChange={(v: unknown) => { if (v != null && v !== '') onOrderSelect(Number(v)); }}
+            />
         {/if}
         {#if mode === 'edit'}
             <span class="text-xs text-gray-500 mt-1 block">编辑模式不可更改关联订单</span>

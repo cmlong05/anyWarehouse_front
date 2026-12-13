@@ -12,7 +12,13 @@
     import { apiClient } from '$lib/api';
     import { buildCategoryRelationSearchOptions } from '$lib/utils';
     import Svelecte from 'svelecte';
-    import { FormInput, NumberStepper } from '$lib/components/ui';
+    import { CurrencySelect, FormInput, NumberStepper } from '$lib/components/ui';
+
+    const itemStatusOptions = [
+        { value: 'normal', label: '正常' },
+        { value: 'clearance', label: '清仓' },
+        { value: 'discontinued', label: '停售' },
+    ];
 
     interface Props {
         mode: 'add' | 'edit';
@@ -339,15 +345,14 @@
             <FormInput label="商品名称 (英文)" name="name_en" value={formData.name_en || ''} placeholder="Product Name (English), 可选" maxlength={200} oninput={(v) => formData.name_en = v} />
             <div class="mb-2">
                 <label for="item_status" class="block text-sm font-medium text-gray-700 mb-1">商品状态</label>
-                <select
-                    id="item_status"
+                <Svelecte
+                    inputId="item_status"
+                    options={itemStatusOptions}
                     bind:value={formData.item_status}
-                    class="w-full px-3 py-2 border border-gray-300 rounded bg-white focus:border-blue-400 focus:outline-none"
-                >
-                    <option value="normal">正常</option>
-                    <option value="clearance">清仓</option>
-                    <option value="discontinued">停售</option>
-                </select>
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                />
             </div>
             
             <!-- 变体子项信息横幅 -->
@@ -389,16 +394,17 @@
                                 {#each Object.entries(availableAttrs) as [code, attr]}
                                     <div class="flex items-center gap-2">
                                         <span class="text-xs text-gray-500 w-14 shrink-0">{attr.name}</span>
-                                        <select
-                                            class="flex-1 text-sm border border-gray-300 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-gray-400"
-                                            value={selectedValues[code] ?? ''}
-                                            onchange={(e) => { selectedValues[code] = parseInt((e.target as HTMLSelectElement).value) || null; }}
-                                        >
-                                            <option value="">-- 请选择 --</option>
-                                            {#each attr.values as v}
-                                                <option value={v.id}>{v.value}</option>
-                                            {/each}
-                                        </select>
+                                        <Svelecte
+                                            class="flex-1"
+                                            options={attr.values.map((v) => ({ value: v.id, label: v.value }))}
+                                            value={selectedValues[code] ?? null}
+                                            valueField="value"
+                                            labelField="label"
+                                            placeholder="-- 请选择 --"
+                                            searchable={false}
+                                            emitValues
+                                            onChange={(v: unknown) => { selectedValues[code] = v == null || v === '' ? null : Number(v); }}
+                                        />
                                     </div>
                                 {/each}
                                 {#if variantEditError}
@@ -470,24 +476,8 @@
             <div class="flex items-center gap-2 mb-2">
                 <span class="text-sm font-medium text-gray-700">价格:</span>
                 <NumberStepper value={formData.b_Price === null || formData.b_Price === '' ? null : (parseFloat(formData.b_Price) || 0)} min={0} step={0.01} size="sm" onchange={(v) => formData.b_Price = v === null || v === undefined ? null : v.toFixed(2)} />
-                <div class="relative w-20 shrink-0">
-                    <select
-                        bind:value={formData.currency}
-                        class="h-[29px] w-full appearance-none rounded-sm border border-gray-300 bg-white pl-2 pr-6 text-xs leading-none text-gray-700 outline-none transition-colors hover:border-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                        aria-label="货币"
-                    >
-                        <option value="CNY">CNY</option>
-                        <option value="USD">USD</option>
-                        <option value="EUR">EUR</option>
-                    </select>
-                    <svg
-                        class="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        stroke="currentColor"
-                    >
-                        <path d="M6 8l4 4 4-4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
+                <div class="shrink-0">
+                    <CurrencySelect bind:value={formData.currency} />
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-4">

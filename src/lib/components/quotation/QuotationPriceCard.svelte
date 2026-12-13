@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
     import { NumberStepper } from '$lib/components/ui';
+    import Svelecte from 'svelecte';
 
     interface Props {
         price: string | number | null | undefined;
@@ -80,16 +81,15 @@
         <div>
             <label for="currency" class="block text-sm font-medium text-gray-700 mb-2">货币</label>
             {#if currencyEditable}
-                <select
-                    id="currency"
+                <Svelecte
+                    inputId="currency"
+                    options={currencyOptions.map((option) => ({ value: option, label: option }))}
                     value={currency || 'CNY'}
-                    onchange={(e) => onCurrencyChange?.((e.currentTarget as HTMLSelectElement).value)}
-                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                >
-                    {#each currencyOptions as option}
-                        <option value={option}>{option}</option>
-                    {/each}
-                </select>
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                    onChange={(v: unknown) => onCurrencyChange?.(v == null ? '' : String(v))}
+                />
             {:else}
                 <div class="flex items-center h-10 px-3 rounded-lg border border-gray-200 bg-gray-50">
                     <span class="text-sm font-semibold text-gray-700">{currency || 'CNY'}</span>
