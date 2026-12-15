@@ -52,26 +52,88 @@
     }))
   );
 
+  const selectedPayment = $derived(
+    availablePayments.find((payment) => String(payment.id) === selectedPaymentId) ?? null
+  );
+
+  const selectedUnallocated = $derived(
+    selectedPayment ? safeParseFloat(selectedPayment.unallocated_amount) : 0
+  );
+
+  const orderBalanceDue = $derived(
+    safeParseFloat(order?.balance_due ?? order?.total_amount ?? '0')
+  );
+
+  function normalizeCurrency(value: string | null | undefined): string {
+    return (value ?? '').trim().toUpperCase();
+  }
+
+  // 为完整分摊金额，取付款单未分配余额与订单剩余未付金额的较小值，且不超过订单未付金额
+  const maxAllocatableAmount = $derived(
+    selectedPayment &&
+      normalizeCurrency(selectedPayment.currency) ===
+        normalizeCurrency(order?.currency ?? currency) &&
+      selectedUnallocated > 0 &&
+      orderBalanceDue > 0
+      ? Math.min(selectedUnallocated, orderBalanceDue)
+      : 0
+  );
+
+  function fillMaxAllocatable() {
+    if (maxAllocatableAmount <= 0) return;
+    allocateAmount = Math.floor((maxAllocatableAmount + 1e-9) * 100) / 100;
+  }
+
   function formatAmount(value: string | number): string {
     return safeParseFloat(value).toFixed(2);
   }
 
+  const MAX_PAYMENT_PAGES = 50;
+  const TARGET_ELIGIBLE_PAYMENTS = 100;
+  let lastLoadKey = '';
+  let loadSeq = 0;
+
   async function loadAvailablePayments(supplierId: number) {
+    const seq = ++loadSeq;
+    const orderCurrency = normalizeCurrency(order?.currency ?? currency);
+    const search = paymentSearch.trim();
+    lastLoadKey = `${supplierId}|${orderCurrency}`;
     try {
-      const response = await purchasePaymentAPI.listForManagement({
-        supplier_id: supplierId,
-        has_unallocated: 1,
-        search: paymentSearch.trim() || undefined,
-        page_size: 100,
-      });
-      // 已分摊到本订单的付款单不再作为“可分摊”选项，避免重复分摊被后端拒绝。
-      availablePayments = response.results.filter(
-        (payment) =>
-          !payment.allocations?.some(
-            (allocation) => allocation.purchase_order === orderId
-          )
-      );
+      const eligible: PurchasePayment[] = [];
+      for (let page = 1; page <= MAX_PAYMENT_PAGES; page++) {
+        const response = await purchasePaymentAPI.listForManagement({
+          supplier_id: supplierId,
+          has_unallocated: 1,
+          search: search || undefined,
+          page,
+          page_size: 100,
+        });
+        if (seq !== loadSeq) return;
+        // 已分摊到本订单的付款单不再作为“可分摊”选项，避免重复分摊被后端拒绝；
+        // 币种与订单不一致的付款单后端也会拒绝，故一并过滤。
+        for (const payment of response.results) {
+          if (
+            !payment.allocations?.some(
+              (allocation) => allocation.purchase_order === orderId
+            ) &&
+            normalizeCurrency(payment.currency) === orderCurrency
+          ) {
+            eligible.push(payment);
+            if (eligible.length >= TARGET_ELIGIBLE_PAYMENTS) break;
+          }
+        }
+        if (
+          eligible.length >= TARGET_ELIGIBLE_PAYMENTS ||
+          !response.next ||
+          page * 100 >= response.count
+        ) {
+          break;
+        }
+      }
+      if (seq !== loadSeq) return;
+      availablePayments = eligible;
     } catch (e) {
+      if (seq !== loadSeq) return;
       console.error(e);
       availablePayments = [];
     }
@@ -99,15 +161,33 @@
 
   async function allocateExisting() {
     if (!order || allocating) return;
-    const paymentId = Number(selectedPaymentId);
-    const amount = allocateAmount;
-    if (!paymentId) {
+    const payment = selectedPayment;
+    if (!payment) {
       error = '请选择一张未分配的付款单';
       return;
     }
+    const paymentId = payment.id;
+    const amount = allocateAmount;
     if (amount === null || !Number.isFinite(amount) || amount === 0) {
       error = '请输入非零的分摊金额';
       return;
+    }
+    if (
+      normalizeCurrency(payment.currency) !==
+      normalizeCurrency(order.currency ?? currency)
+    ) {
+      error = '所选付款单币种与订单币种不一致';
+      return;
+    }
+    if (amount > 0) {
+      if (amount > selectedUnallocated + 1e-9) {
+        error = '分摊金额不能超过付款单未分配余额';
+        return;
+      }
+      if (amount > orderBalanceDue + 1e-9) {
+        error = '分摊金额不能超过订单剩余未付金额';
+        return;
+      }
     }
     allocating = true;
     error = null;
@@ -152,6 +232,15 @@
       deletingId = null;
     }
   }
+
+  $effect(() => {
+    const supplierId = order?.supplier;
+    const orderCurrency = normalizeCurrency(order?.currency ?? currency);
+    if (!supplierId) return;
+    const key = `${supplierId}|${orderCurrency}`;
+    if (key === lastLoadKey) return;
+    void loadAvailablePayments(supplierId);
+  });
 
   onMount(() => load());
 </script>
@@ -249,7 +338,7 @@
             </button>
           </div>
         </div>
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_170px_auto] md:items-end">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
           <FormSelect
             label="未分配付款单"
             name="allocate-payment"
@@ -259,27 +348,48 @@
             onchange={(value) => (selectedPaymentId = value)}
           />
           <FormField label="分摊金额" for="allocate-amount">
-            <NumberStepper
-              id="allocate-amount"
-              name="allocate-amount"
-              bind:value={allocateAmount}
-              min={-9999999999.99}
-              max={9999999999.99}
-              step={0.01}
-              decimalPlaces={2}
-              placeholder="0.00"
-              size="form"
-            />
+            <div class="flex items-stretch gap-2">
+              <NumberStepper
+                id="allocate-amount"
+                name="allocate-amount"
+                bind:value={allocateAmount}
+                min={-9999999999.99}
+                max={9999999999.99}
+                step={0.01}
+                decimalPlaces={2}
+                placeholder="0.00"
+                size="form"
+                class="stepper-wide"
+              />
+              <button
+                type="button"
+                class="inline-flex h-[45px] shrink-0 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                onclick={fillMaxAllocatable}
+                disabled={maxAllocatableAmount <= 0 || allocating}
+                title="取付款单未分配余额与订单剩余未付金额的较小值"
+              >
+                全部可分摊
+              </button>
+            </div>
           </FormField>
           <button
             type="button"
-            class="self-end rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex h-[45px] items-center justify-center self-end rounded-lg bg-amber-600 px-4 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
             onclick={allocateExisting}
             disabled={allocating}
           >
             {allocating ? '分摊中...' : '分摊到本订单'}
           </button>
         </div>
+        {#if selectedPayment}
+          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-amber-200/70 pt-3 text-xs text-gray-500">
+            <span>付款余额 <span class="font-medium text-gray-700">{selectedPayment.currency || order?.currency || displayCurrency} {selectedUnallocated.toFixed(2)}</span></span>
+            <span>订单未付 <span class="font-medium text-gray-700">{order?.currency || displayCurrency} {orderBalanceDue.toFixed(2)}</span></span>
+            <span class="text-amber-700">最多可分摊 <span class="font-semibold">{order?.currency || displayCurrency} {maxAllocatableAmount.toFixed(2)}</span></span>
+          </div>
+        {:else}
+          <p class="mt-3 border-t border-amber-200/70 pt-3 text-xs text-gray-500">选择付款单后，可查看本单最多可分摊的金额。</p>
+        {/if}
       </div>
     {/if}
 

@@ -47,36 +47,75 @@
     );
 
     const orderBalanceDue = $derived(
-        safeParseFloat(order.balance_due || order.total_amount || '0')
+        safeParseFloat(order.balance_due ?? order.total_amount ?? '0')
     );
+
+    function normalizeCurrency(value: string | null | undefined): string {
+        return (value ?? '').trim().toUpperCase();
+    }
 
     // 完整分摊金额：取收款单未分配余额与订单剩余未收金额的较小值，且不超过订单未收金额
     const maxAllocatableAmount = $derived(
-        selectedUnallocated > 0 && orderBalanceDue > 0
+        selectedPayment &&
+            normalizeCurrency(selectedPayment.currency) ===
+                normalizeCurrency(order.currency) &&
+            selectedUnallocated > 0 &&
+            orderBalanceDue > 0
             ? Math.min(selectedUnallocated, orderBalanceDue)
             : 0
     );
 
     function fillMaxAllocatable() {
         if (maxAllocatableAmount <= 0) return;
-        allocateAmount = Number(maxAllocatableAmount.toFixed(2));
+        allocateAmount = Math.floor((maxAllocatableAmount + 1e-9) * 100) / 100;
     }
 
+    const MAX_PAYMENT_PAGES = 50;
+    const TARGET_ELIGIBLE_PAYMENTS = 100;
+    let lastLoadKey = '';
+    let loadSeq = 0;
+
     async function loadAvailablePayments() {
+        const seq = ++loadSeq;
+        const customerId = order.customer;
+        const orderId = order.id;
+        const orderCurrency = normalizeCurrency(order.currency);
+        lastLoadKey = `${customerId ?? ''}|${orderCurrency}|${orderId ?? ''}`;
         try {
-            const response = await salesPaymentAPI.listForManagement({
-                customer_id: order.customer,
-                has_unallocated: 1,
-                page_size: 100,
-            });
-            // 已分摊到本订单的收款单不再作为“可分摊”选项，避免重复分摊被后端拒绝。
-            availablePayments = response.results.filter(
-                (payment) =>
-                    !payment.allocations?.some(
-                        (allocation) => allocation.sales_order === order.id
-                    )
-            );
+            const eligible: SalesPayment[] = [];
+            for (let page = 1; page <= MAX_PAYMENT_PAGES; page++) {
+                const response = await salesPaymentAPI.listForManagement({
+                    customer_id: customerId,
+                    has_unallocated: 1,
+                    page,
+                    page_size: 100,
+                });
+                if (seq !== loadSeq) return;
+                // 已分摊到本订单的收款单不再作为“可分摊”选项，避免重复分摊被后端拒绝；
+                // 币种与订单不一致的收款单后端也会拒绝，故一并过滤。
+                for (const payment of response.results) {
+                    if (
+                        !payment.allocations?.some(
+                            (allocation) => allocation.sales_order === orderId
+                        ) &&
+                        normalizeCurrency(payment.currency) === orderCurrency
+                    ) {
+                        eligible.push(payment);
+                        if (eligible.length >= TARGET_ELIGIBLE_PAYMENTS) break;
+                    }
+                }
+                if (
+                    eligible.length >= TARGET_ELIGIBLE_PAYMENTS ||
+                    !response.next ||
+                    page * 100 >= response.count
+                ) {
+                    break;
+                }
+            }
+            if (seq !== loadSeq) return;
+            availablePayments = eligible;
         } catch (error) {
+            if (seq !== loadSeq) return;
             console.error(error);
             availablePayments = [];
         }
@@ -84,15 +123,30 @@
 
     async function allocateExisting() {
         if (allocating) return;
-        const paymentId = Number(selectedPaymentId);
-        const amount = allocateAmount;
-        if (!paymentId) {
+        const payment = selectedPayment;
+        if (!payment) {
             paymentError = '请选择一张未分配的收款单。';
             return;
         }
+        const paymentId = payment.id;
+        const amount = allocateAmount;
         if (amount === null || !Number.isFinite(amount) || amount === 0) {
             paymentError = '请输入非零的分摊金额。';
             return;
+        }
+        if (normalizeCurrency(payment.currency) !== normalizeCurrency(order.currency)) {
+            paymentError = '所选收款单币种与订单币种不一致。';
+            return;
+        }
+        if (amount > 0) {
+            if (amount > selectedUnallocated + 1e-9) {
+                paymentError = '分摊金额不能超过收款单未分配余额。';
+                return;
+            }
+            if (amount > orderBalanceDue + 1e-9) {
+                paymentError = '分摊金额不能超过订单剩余未收金额。';
+                return;
+            }
         }
 
         allocating = true;
@@ -117,7 +171,12 @@
 
     $effect(() => {
         const customerId = order.customer;
-        if (customerId) void loadAvailablePayments();
+        const orderId = order.id;
+        const orderCurrency = normalizeCurrency(order.currency);
+        if (!customerId) return;
+        const key = `${customerId}|${orderCurrency}|${orderId ?? ''}`;
+        if (key === lastLoadKey) return;
+        void loadAvailablePayments();
     });
 
     function requestDeletePaymentRecord(record: SalesPaymentAllocation) {
