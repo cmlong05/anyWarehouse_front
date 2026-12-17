@@ -35,7 +35,8 @@
 			children: [
 				{ href: '/container/A', label: '容器列表' },
 				{ href: '/storage/movement', label: '出入库记录' },
-				{ href: '/storage/movement/add', label: '新建出入库' }
+				{ href: '/storage/movement/add', label: '新建出入库' },
+				{ href: '/storage/receiving', label: '待上架' }
 			]
 		},
 		{
@@ -72,9 +73,10 @@
 			href: '/settings/pi',
 			label: '系统设置',
 			children: [
-					{ href: '/settings/aliexpress', label: '平台链接设置' },
+				{ href: '/settings/aliexpress', label: '平台链接设置' },
 				{ href: '/settings/pi', label: 'PI 默认设置' },
-				{ href: '/settings/address', label: '采购收货地址' }
+				{ href: '/settings/address', label: '采购收货地址' },
+				{ href: '/settings/warehouse', label: '仓储设置' }
 			]
 		}
 	];

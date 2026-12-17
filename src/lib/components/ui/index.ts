@@ -9,6 +9,7 @@ export { default as FormInput } from './FormInput.svelte';
 export { default as DateInput } from './DateInput.svelte';
 export { default as FormSelect } from './FormSelect.svelte';
 export { default as NumberStepper } from './NumberStepper.svelte';
+export { default as PercentageSegments } from './PercentageSegments.svelte';
 export { default as CurrencySelect } from './CurrencySelect.svelte';
 
 export { default as DataTable } from './DataTable.svelte';

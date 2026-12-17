@@ -47,10 +47,11 @@
         placeholder?: string;
         disabled?: boolean;
         size?: 'sm' | 'md' | 'lg' | 'form';
+        ariaLabel?: string;
         class?: string;
         onchange?: (value: number | null | undefined) => void;
     }
-    
+
     let {
         id,
         name,
@@ -62,6 +63,7 @@
         placeholder = '-',
         disabled = false,
         size = 'md',
+        ariaLabel,
         class: className = '',
         onchange,
     }: Props = $props();
@@ -199,6 +201,7 @@
         {max}
         step={step}
         {placeholder}
+        aria-label={ariaLabel}
         {disabled}
         oninput={handleInput}
         onfocus={handleFocus}

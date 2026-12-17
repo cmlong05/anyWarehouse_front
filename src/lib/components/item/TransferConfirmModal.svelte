@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
     import { BaseModal } from '$lib/components/modal';
-    import { NumberStepper } from '$lib/components/ui';
+    import { NumberStepper, PercentageSegments } from '$lib/components/ui';
 
     interface TransferPending {
         fromStorageId: number;
@@ -109,6 +109,26 @@
                     </div>
                 </div>
 
+            </div>
+
+            <div class="flex items-center gap-2">
+                <PercentageSegments
+                    value={quantity}
+                    max={pending.fromQuantity}
+                    onchange={(v) => quantity = Math.max(1, Math.min(pending.fromQuantity, Math.round(Number(v) || 1)))}
+                    disabled={processing}
+                    ariaLabel="本次移库数量比例"
+                    class="min-w-0 flex-1"
+                />
+                <button
+                    type="button"
+                    class="px-1 py-0.5 rounded text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                    disabled={processing}
+                    aria-label="载入全部移库数量"
+                    onclick={() => quantity = pending.fromQuantity}
+                >
+                    全量
+                </button>
             </div>
 
             {#if error}

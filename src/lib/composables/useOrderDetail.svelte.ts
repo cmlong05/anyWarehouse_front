@@ -2,7 +2,6 @@
  * 订单详情页共享逻辑
  */
 import { goto } from '$app/navigation';
-import { apiClient } from '$lib/api';
 import { getErrorMessage } from '$lib/utils/errors';
 import { showConfirm } from '$lib/stores/dialog.svelte';
 import type { ContainerBriefID } from '$lib';
@@ -215,7 +214,7 @@ export function useShipModal<T extends ShipItem>(options: {
 
     type ShipModalMode = 'ship' | 'receive';
 
-    async function openModal(items: T[], mode: ShipModalMode = 'ship') {
+    async function openModal(items: T[], _mode: ShipModalMode = 'ship') {
         quantities = {};
         containers = {};
         availableStorages = {};
@@ -229,18 +228,6 @@ export function useShipModal<T extends ShipItem>(options: {
         notes = '';
         error = null;
         showModal = true;
-
-        if (mode === 'receive') {
-            // 收货可以放入任意容器，不需要按物品库存限定；保持 availableStorages 为空即可
-            try {
-                allContainers = await apiClient.get<ContainerBriefID[]>(
-                    '/warehouse/container-brief/'
-                );
-            } catch {
-                allContainers = [];
-            }
-            return;
-        }
 
         // Fetch available storages for items in background
         items.filter(i => Number(i.quantity_pending || 0) > 0).forEach(async (item) => {

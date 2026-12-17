@@ -107,3 +107,16 @@ export {
     type AvailableStoragesResponse,
     getAvailableStoragesForItem,
 } from './api/movement';
+
+// 导出仓储 API
+export {
+    WarehouseSettingAPI,
+    warehouseSettingAPI,
+    getContainerBriefs,
+    getPendingPutaway,
+    type WarehouseSetting,
+    type WarehouseSettingUpdateRequest,
+    type PendingPutawayReceivingArea,
+    type PendingPutawayRow,
+    type PendingPutawayResponse,
+} from './api/warehouse';

@@ -1,4 +1,4 @@
-<!-- 描述：发货/收货数量确认的模态组件，支持容器分配和数量校验。 -->
+<!-- 描述：发货/收货数量确认的模态组件，发货支持容器分配，收货默认计入收货区。 -->
 <!--
 被依赖：
 - `lib/components/order/OrderForm.svelte`
@@ -7,9 +7,8 @@
 <script lang="ts">
     import { Alert } from '$lib/components';
     import { BaseModal } from '$lib/components/modal';
-    import Svelecte from 'svelecte';
-    import { buildContainerRelationSearchOptions, formatNumber, hasChangedFields } from '$lib/utils';
-    import { NumberStepper } from '$lib/components/ui';
+    import { formatNumber, hasChangedFields } from '$lib/utils';
+    import { NumberStepper, PercentageSegments } from '$lib/components/ui';
     import { showConfirm } from '$lib/stores/dialog.svelte';
     import type { ContainerBriefID } from '$lib';
 
@@ -32,12 +31,6 @@
     interface AvailableStoragesRecord {
         storages?: AvailableStorage[];
     }
-
-    type ContainerOption = {
-        value: number | string;
-        label: string;
-        searchText: string;
-    };
 
     interface Props {
         show: boolean;
@@ -63,13 +56,10 @@
         items,
         quantities,
         containers = {},
-        onContainerChange = () => {},
-        availableStorages = {},
         notes,
         updating,
         error,
         type,
-        allContainers = [],
         onClose,
         onConfirm,
         onNotesChange,
@@ -82,37 +72,6 @@
         editableItemIds: [] as number[],
     });
     let hasCapturedSnapshot = $state(false);
-
-    const containerOptions = $derived(buildContainerRelationSearchOptions(allContainers));
-
-    // 按物品限定可选容器：优先使用该物品已有的库存容器，并标注现有数量；
-    // 没有库存信息时回退到全部容器。
-    const containerOptionsByItem = $derived.by(() => {
-        const result: Record<number, ContainerOption[]> = {};
-        for (const item of items) {
-            const storages = availableStorages[item.id]?.storages;
-            if (!Array.isArray(storages) || storages.length === 0) {
-                result[item.id] = containerOptions;
-                continue;
-            }
-
-            const quantityByContainer = new Map(
-                storages.map((storage) => [storage.container_id, Number(storage.quantity ?? 0)])
-            );
-            const matched = containerOptions.filter((option) =>
-                quantityByContainer.has(Number(option.value))
-            );
-            const baseOptions = matched.length > 0 ? matched : containerOptions;
-
-            result[item.id] = baseOptions.map((option) => {
-                const quantity = quantityByContainer.get(Number(option.value)) ?? 0;
-                return quantity > 0
-                    ? { ...option, label: `${option.label}（现有 ${formatNumber(quantity)}）` }
-                    : option;
-            });
-        }
-        return result;
-    });
 
     const editableItems = $derived(items.filter((item) => getPendingQty(item) > 0));
     const editableItemIds = $derived(editableItems.map((item) => item.id));
@@ -157,15 +116,6 @@
 
     const canDismiss = $derived(isPristine);
 
-    function hasUnassignedReceiveItems(): boolean {
-        if (type !== 'receive') return false;
-        return items.some(
-            (item) => Number(item.quantity_pending || 0) > 0 &&
-                      (quantities[item.id] ?? 0) > 0 &&
-                      (containers?.[item.id] == null)
-        );
-    }
-
     function getProcessedQty(item: Item): number {
         return Number(item.quantity_processed || 0);
     }
@@ -176,21 +126,6 @@
 
     function getTotalQuantity(): number {
         return Object.values(quantities).reduce((sum, qty) => sum + qty, 0);
-    }
-
-    function parseContainerId(value: unknown): number | null {
-        if (value === null || value === undefined || value === '') return null;
-
-        // Svelecte may emit either primitive values or option objects depending on config.
-        if (typeof value === 'object' && value !== null) {
-            const candidate = (value as { value?: unknown }).value;
-            if (candidate === null || candidate === undefined || candidate === '') return null;
-            const parsedFromObject = Number(candidate);
-            return Number.isFinite(parsedFromObject) ? parsedFromObject : null;
-        }
-
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : null;
     }
 
     $effect(() => {
@@ -242,6 +177,13 @@
                     <Alert error={{message: error}} onDismiss={() => dismissedError = error} />
                 {/if}
 
+                {#if type === 'receive'}
+                    <Alert
+                        variant="info"
+                        error="本次收货将计入默认收货区，可在「待上架」页面移库到具体库位。"
+                    />
+                {/if}
+
                 <div>
                     <table class="w-full border-collapse text-sm">
                         <thead>
@@ -251,47 +193,51 @@
                                 <th class="p-3 text-right border-b border-gray-100 bg-gray-50 font-semibold">订购数量</th>
                                 <th class="p-3 text-right border-b border-gray-100 bg-gray-50 font-semibold">{type === 'ship' ? '已发货' : '已收货'}</th>
                                 <th class="p-3 text-right border-b border-gray-100 bg-gray-50 font-semibold">本次{type === 'ship' ? '发货' : '收货'}</th>
-                                {#if type === 'receive'}
-                                    <th class="p-3 text-left border-b border-gray-100 bg-gray-50 font-semibold">目标容器</th>
-                                {/if}
                             </tr>
                         </thead>
                         <tbody>
                             {#each items.filter(i => getPendingQty(i) > 0) as item}
                                 <tr>
                                     <td class="p-3 text-left border-b border-gray-100 font-mono">{item.sku}</td>
-                                    <td class="p-3 text-left border-b border-gray-100">{item.item_name}</td>
+                                    <td class="p-3 text-left border-b border-gray-100 break-words">{item.item_name}</td>
                                     <td class="p-3 text-right border-b border-gray-100">{formatNumber(item.quantity)}</td>
                                     <td class="p-3 text-right border-b border-gray-100">{formatNumber(getProcessedQty(item))}</td>
                                     <td class="p-3 text-right border-b border-gray-100">
-                                        <NumberStepper
-                                            value={quantities[item.id] ?? 0}
-                                            min={0}
-                                            max={getPendingQty(item)}
-                                            step={1}
-                                            decimalPlaces={0}
-                                            size="sm"
-                                            onchange={(v) => quantities[item.id] = v ?? 0}
-                                        />
+                                        <div class={type === 'receive' ? 'ml-auto flex w-32 flex-col items-end gap-1' : ''}>
+                                            <div class="flex items-center justify-end gap-1">
+                                                <NumberStepper
+                                                    value={quantities[item.id] ?? 0}
+                                                    min={0}
+                                                    max={getPendingQty(item)}
+                                                    step={1}
+                                                    decimalPlaces={0}
+                                                    size="sm"
+                                                    onchange={(v) => quantities[item.id] = v ?? 0}
+                                                />
+                                                {#if type === 'receive'}
+                                                    <button
+                                                        type="button"
+                                                        class="px-1 py-0.5 rounded text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                                        disabled={updating}
+                                                        aria-label={`载入全部待收数量（SKU ${item.sku}）`}
+                                                        onclick={() => quantities[item.id] = getPendingQty(item)}
+                                                    >
+                                                        全量
+                                                    </button>
+                                                {/if}
+                                            </div>
+                                            {#if type === 'receive'}
+                                                <PercentageSegments
+                                                    value={quantities[item.id] ?? 0}
+                                                    max={getPendingQty(item)}
+                                                    onchange={(v) => quantities[item.id] = v}
+                                                    disabled={updating}
+                                                    ariaLabel={`本次收货数量比例（SKU ${item.sku}）`}
+                                                    class="w-full"
+                                                />
+                                            {/if}
+                                        </div>
                                     </td>
-                                    {#if type === 'receive'}
-                                        <td class="p-3 text-left border-b border-gray-100">
-                                            <Svelecte
-                                                options={containerOptionsByItem[item.id] ?? containerOptions}
-                                                value={containers?.[item.id] ?? null}
-                                                valueAsObject={false}
-                                                emitValues={true}
-                                                valueField="value"
-                                                labelField="label"
-                                                dropdownClass="!left-auto !right-0"
-                                                searchProps={{ fields: ['label', 'searchText'] }}
-                                                searchable={true}
-                                                placeholder="请选择容器"
-                                                class="svelecte-control"
-                                                onChange={(value: unknown) => onContainerChange(item.id, parseContainerId(value))}
-                                            />
-                                        </td>
-                                    {/if}
                                 </tr>
                             {/each}
                         </tbody>
@@ -319,7 +265,7 @@
     {#snippet footer()}
                     <div class="flex justify-end gap-3 px-6 py-4">
                         <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-gray-500 text-white hover:bg-gray-600" onclick={() => requestCloseModal()} disabled={updating}>取消</button>
-                        <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700" onclick={onConfirm} disabled={updating || getTotalQuantity() === 0 || hasUnassignedReceiveItems()}>
+                        <button class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed bg-blue-600 text-white hover:bg-blue-700" onclick={onConfirm} disabled={updating || getTotalQuantity() === 0}>
                             {updating ? '处理中...' : `确认${type === 'ship' ? '发货' : '收货'}`}
                         </button>
                     </div>
