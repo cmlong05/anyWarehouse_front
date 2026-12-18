@@ -129,6 +129,7 @@ export class PurchaseOrderAPI extends BaseOrderAPI<
         order_number?: string;
         date_from?: string;
         date_to?: string;
+        exclude_delivered_paid?: string;
         delivery_from?: string;
         delivery_to?: string;
         min_amount?: number;

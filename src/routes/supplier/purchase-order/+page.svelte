@@ -20,7 +20,8 @@
 
     // 供应商列表
     let suppliers = $state<SupplierBrief[]>([]);
-    
+    let showDeliveredPaid = $state(false);
+
     // 使用 useOrderList composable
     const orderList = useOrderList<PurchaseOrderBrief>({
         api: purchaseOrderAPI,
@@ -31,11 +32,31 @@
             order_number: '',
             date_from: '',
             date_to: '',
+            exclude_delivered_paid: '1',
         },
         filterMapping: {
             supplier_id: 'supplier_id',
         },
     });
+
+    function handleShowDeliveredPaidToggle(value: boolean) {
+        showDeliveredPaid = value;
+        const nextFilters = { ...orderList.filters };
+
+        if (showDeliveredPaid) {
+            delete nextFilters.exclude_delivered_paid;
+        } else {
+            nextFilters.exclude_delivered_paid = '1';
+        }
+
+        orderList.filters = nextFilters;
+        orderList.applyFilters();
+    }
+
+    function resetAllFilters() {
+        orderList.resetFilters();
+        showDeliveredPaid = false;
+    }
     
     // 供应商选项
     const supplierOptions = $derived([
@@ -115,7 +136,7 @@
     {/if}
 
     <!-- 筛选区域 -->
-    <FilterPanel onReset={orderList.resetFilters}>
+    <FilterPanel onReset={resetAllFilters}>
         <FormSelect
             label="供应商"
             name="supplier"
@@ -148,6 +169,18 @@
             onchange={(v) => { orderList.filters.order_number = v; orderList.applyFilters(); }}
         />
         
+        <div class="flex items-center gap-3 text-base text-gray-700">
+            <label class="inline-flex items-center gap-3 cursor-pointer px-2 py-2 rounded-lg hover:bg-gray-50 transition-colors">
+                <input
+                    type="checkbox"
+                    checked={showDeliveredPaid}
+                    onchange={(event) => handleShowDeliveredPaidToggle((event.target as HTMLInputElement).checked)}
+                    class="h-5 w-5 text-blue-600 border-gray-300 rounded"
+                />
+                <span>已收货付款</span>
+            </label>
+        </div>
+
         <DateInput
             label="下单日期从"
             name="date_from"
@@ -169,15 +202,37 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
             </svg>
-            <p class="text-gray-500 mb-4">暂无采购订单</p>
-            <button
-                type="button"
-                class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-                onclick={() => goto('/supplier')}
-            >
-                前往供应商页面创建
-            </button>
-            <p class="text-sm text-gray-400 mt-3">采购订单需从具体供应商页面创建</p>
+            {#if showDeliveredPaid}
+                <p class="text-gray-500 mb-4">暂无采购订单</p>
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    onclick={() => goto('/supplier')}
+                >
+                    前往供应商页面创建
+                </button>
+                <p class="text-sm text-gray-400 mt-3">采购订单需从具体供应商页面创建</p>
+            {:else}
+                <p class="text-gray-500 mb-2">暂无进行中的采购订单</p>
+                <p class="text-sm text-gray-400 mb-4">已收货且已付款的订单已隐藏</p>
+                <div class="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                        onclick={() => handleShowDeliveredPaidToggle(true)}
+                    >
+                        显示已收货付款订单
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                        onclick={() => goto('/supplier')}
+                    >
+                        前往供应商页面创建
+                    </button>
+                </div>
+                <p class="text-sm text-gray-400 mt-3">采购订单需从具体供应商页面创建</p>
+            {/if}
         </div>
     {:else}
         <DataTable
