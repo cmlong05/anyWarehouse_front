@@ -128,6 +128,12 @@
         return Object.values(quantities).reduce((sum, qty) => sum + qty, 0);
     }
 
+    function fillAllPending() {
+        for (const item of editableItems) {
+            quantities[item.id] = getPendingQty(item);
+        }
+    }
+
     $effect(() => {
         if (!show) {
             hasCapturedSnapshot = false;
@@ -182,6 +188,19 @@
                         variant="info"
                         error="本次收货将计入默认收货区，可在「待上架」页面移库到具体库位。"
                     />
+                    {#if editableItems.length > 0}
+                        <div class="mt-3 mb-2 flex justify-end">
+                            <button
+                                type="button"
+                                class="px-2 py-1 rounded text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                disabled={updating}
+                                aria-label="一键载入全部待收数量"
+                                onclick={fillAllPending}
+                            >
+                                全收
+                            </button>
+                        </div>
+                    {/if}
                 {/if}
 
                 <div>
