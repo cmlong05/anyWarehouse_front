@@ -1,6 +1,6 @@
 <script lang="ts">
     import { itemBOMAPI } from '$lib/api';
-    import { buildContainerRelationSearchOptions } from '$lib/utils';
+    import { buildContainerRelationSearchOptions, resetSvelecteScrollOnInput } from '$lib/utils';
     import type { AssemblyPreview, AssemblyAllocation } from '$lib';
     import { Alert } from '$lib/components';
     import { BaseModal } from '$lib/components/modal';
@@ -185,18 +185,20 @@
                             </div>
                             <div class="flex-1">
                                 <span class="block text-xs font-medium text-gray-500 mb-1">目标容器</span>
-                                <Svelecte
-                                    options={containerOptions}
-                                    value={targetContainerId}
-                                    valueAsObject={false}
-                                    emitValues={true}
-                                    valueField="value"
-                                    labelField="label"
-                                    searchProps={{ fields: ['label', 'searchText'] }}
-                                    searchable={true}
-                                    placeholder="选择成品入库容器"
-                                    onChange={(value: unknown) => targetContainerId = (value as number) ?? null}
-                                />
+                                <div class="contents" use:resetSvelecteScrollOnInput>
+                                    <Svelecte
+                                        options={containerOptions}
+                                        value={targetContainerId}
+                                        valueAsObject={false}
+                                        emitValues={true}
+                                        valueField="value"
+                                        labelField="label"
+                                        searchProps={{ fields: ['label', 'searchText'] }}
+                                        searchable={true}
+                                        placeholder="选择成品入库容器"
+                                        onChange={(value: unknown) => targetContainerId = (value as number) ?? null}
+                                    />
+                                </div>
                             </div>
                             <div class="text-xs text-gray-400 whitespace-nowrap">
                                 共 {preview.components.length} 种组件 · 产出 {refreshQuantity} 件

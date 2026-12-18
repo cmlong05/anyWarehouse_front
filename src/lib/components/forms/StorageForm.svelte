@@ -8,7 +8,7 @@
 <script lang="ts">
     import { getErrorMessage } from '$lib/utils/errors';
     import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
-    import { buildContainerRelationSearchOptions } from '$lib/utils';
+    import { buildContainerRelationSearchOptions, resetSvelecteScrollOnInput } from '$lib/utils';
     import type { ContainerBriefID } from '$lib';
     import { apiClient } from '$lib/api';
     import Svelecte from 'svelecte';
@@ -132,14 +132,16 @@
 
     <div class="mb-4">
         <label for="storage-container" class="block mb-1 font-bold text-gray-700">存储位置 <span class="text-red-600">*</span></label>
-        <Svelecte
-            inputId="storage-container"
-            name="container"
-            options={selectItems}
-            bind:value={formData.container}
-            searchProps={{ fields: ['label', 'searchText'] }}
-            required
-        />
+        <div class="contents" use:resetSvelecteScrollOnInput>
+            <Svelecte
+                inputId="storage-container"
+                name="container"
+                options={selectItems}
+                bind:value={formData.container}
+                searchProps={{ fields: ['label', 'searchText'] }}
+                required
+            />
+        </div>
     </div>
 
     <div class="mb-4">

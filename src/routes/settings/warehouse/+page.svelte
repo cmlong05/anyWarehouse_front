@@ -7,7 +7,7 @@
     import Svelecte from 'svelecte';
     import { warehouseSettingAPI, getContainerBriefs } from '$lib/api';
     import { Alert, Loading } from '$lib/components';
-    import { buildContainerRelationSearchOptions, safeParseInt } from '$lib/utils';
+    import { buildContainerRelationSearchOptions, resetSvelecteScrollOnInput, safeParseInt } from '$lib/utils';
     import type { ContainerBriefID } from '$lib';
 
     let loading = $state(true);
@@ -123,22 +123,24 @@
         <div class="rounded-lg bg-white shadow p-4 sm:p-6 space-y-4">
             <div>
                 <label for="defaultReceivingContainer" class="block text-sm font-medium text-gray-700 mb-1">默认收货区</label>
-                <Svelecte
-                    inputId="defaultReceivingContainer"
-                    options={containerOptions}
-                    value={selectedContainer}
-                    valueAsObject={false}
-                    emitValues={true}
-                    valueField="value"
-                    labelField="label"
-                    searchProps={{ fields: ['label', 'searchText'] }}
-                    searchable={true}
-                    clearable={loaded && !saving}
-                    disabled={!loaded || saving}
-                    placeholder="请选择默认收货区容器（可清空）"
-                    class="svelecte-control"
-                    onChange={handleContainerChange}
-                />
+                <div class="contents" use:resetSvelecteScrollOnInput>
+                    <Svelecte
+                        inputId="defaultReceivingContainer"
+                        options={containerOptions}
+                        value={selectedContainer}
+                        valueAsObject={false}
+                        emitValues={true}
+                        valueField="value"
+                        labelField="label"
+                        searchProps={{ fields: ['label', 'searchText'] }}
+                        searchable={true}
+                        clearable={loaded && !saving}
+                        disabled={!loaded || saving}
+                        placeholder="请选择默认收货区容器（可清空）"
+                        class="svelecte-control"
+                        onChange={handleContainerChange}
+                    />
+                </div>
                 <p class="text-xs text-gray-500 mt-1">留空时，首次收货会自动创建并使用根容器 RECEIVING（mark 收货区）；也可在此指定其他容器。</p>
             </div>
 

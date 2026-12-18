@@ -14,7 +14,7 @@
     } from '$lib/api';
     import { Alert, Loading } from '$lib/components';
     import { NumberStepper, PercentageSegments } from '$lib/components/ui';
-    import { buildContainerRelationSearchOptions, formatNumber, getErrorMessage, safeParseInt } from '$lib/utils';
+    import { buildContainerRelationSearchOptions, formatNumber, getErrorMessage, resetSvelecteScrollOnInput, safeParseInt } from '$lib/utils';
     import type { ContainerBriefID } from '$lib';
 
     let loading = $state(true);
@@ -263,22 +263,24 @@
                             <td class="px-2.5 py-2 text-sm border-b border-gray-100 align-middle break-words">{row.item_name}</td>
                             <td class="px-2.5 py-2 text-sm border-b border-gray-100 align-middle text-right tabular-nums">{formatNumber(row.quantity)}</td>
                             <td class="px-2.5 py-2 text-sm border-b border-gray-100 align-middle">
-                                <Svelecte
-                                    options={targetContainerOptions}
-                                    value={targetByRow[key] ?? null}
-                                    valueAsObject={false}
-                                    emitValues={true}
-                                    valueField="value"
-                                    labelField="label"
-                                    dropdownClass="!left-auto !right-0"
-                                    searchProps={{ fields: ['label', 'searchText'] }}
-                                    searchable={true}
-                                    clearable={true}
-                                    placeholder="选择目标容器"
-                                    i18n={{ aria_label: `目标容器（SKU ${row.item_sku}）` }}
-                                    class="svelecte-control w-full"
-                                    onChange={(value: unknown) => handleTargetChange(key, value)}
-                                />
+                                <div class="contents" use:resetSvelecteScrollOnInput>
+                                    <Svelecte
+                                        options={targetContainerOptions}
+                                        value={targetByRow[key] ?? null}
+                                        valueAsObject={false}
+                                        emitValues={true}
+                                        valueField="value"
+                                        labelField="label"
+                                        dropdownClass="!left-auto !right-0"
+                                        searchProps={{ fields: ['label', 'searchText'] }}
+                                        searchable={true}
+                                        clearable={true}
+                                        placeholder="选择目标容器"
+                                        i18n={{ aria_label: `目标容器（SKU ${row.item_sku}）` }}
+                                        class="svelecte-control w-full"
+                                        onChange={(value: unknown) => handleTargetChange(key, value)}
+                                    />
+                                </div>
                             </td>
                             <td class="px-2.5 py-2 text-sm border-b border-gray-100 align-middle">
                                 <div class="flex flex-col items-start gap-1">

@@ -7,7 +7,7 @@
 <script lang="ts">
     import { getErrorMessage } from '$lib/utils/errors';
 	import { logger } from '$lib/logger';
-    import { buildContainerRelationSearchOptions } from '$lib/utils';
+    import { buildContainerRelationSearchOptions, resetSvelecteScrollOnInput } from '$lib/utils';
     import type { ContainerBriefID } from '$lib';
     import { apiClient } from '$lib/api';
     import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
@@ -183,14 +183,16 @@
                     class="w-full p-2 border border-gray-300 rounded-md bg-gray-100 text-gray-500 box-border"
                 />
             {:else}
-                <Svelecte
-                    inputId="parent"
-                    options={selectItems}
-                    bind:value={formData.parent}
-                    searchProps={{ fields: ['label', 'searchText'] }}
-                    placeholder="选择父容器（可选）"
-                    clearable
-                />
+                <div class="contents" use:resetSvelecteScrollOnInput>
+                    <Svelecte
+                        inputId="parent"
+                        options={selectItems}
+                        bind:value={formData.parent}
+                        searchProps={{ fields: ['label', 'searchText'] }}
+                        placeholder="选择父容器（可选）"
+                        clearable
+                    />
+                </div>
             {/if}
         </div>
     {/if}

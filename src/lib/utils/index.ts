@@ -46,3 +46,6 @@ export * from './salesOrder';
 
 // 导出原生日期输入工具
 export * from './dateInput';
+
+// 导出 Svelecte 滚动重置 action
+export * from './svelecte';
