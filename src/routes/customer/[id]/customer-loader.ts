@@ -3,9 +3,9 @@
 // - `routes/customer/[id]/+page.server.ts`
 // - `routes/customer/[id]/edit/+page.server.ts`
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { serverFetch } from '$lib/server/apiFetch';
 
-export async function fetchCustomerById(customerIdParam: string, fetchFn: typeof fetch) {
+export async function fetchCustomerById(customerIdParam: string, request: Request) {
     const id = parseInt(customerIdParam, 10);
 
     if (isNaN(id)) {
@@ -13,8 +13,7 @@ export async function fetchCustomerById(customerIdParam: string, fetchFn: typeof
     }
 
     try {
-        const apiBaseUrl = env.INTERNAL_API_URL || 'http://nginx:8080/api';
-        const response = await fetchFn(`${apiBaseUrl}/customer/customer/${id}/`);
+        const response = await serverFetch(request, `/customer/customer/${id}/`);
 
         if (!response.ok) {
             if (response.status === 404) {

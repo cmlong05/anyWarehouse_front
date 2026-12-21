@@ -1,11 +1,13 @@
 // 加载物料列表数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { error } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { BaseItem } from '$lib/index';
 
 // 定义 ServerLoad 类型
 interface ServerLoad {
+    request: Request;
     fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     url: URL;
 }
@@ -20,7 +22,7 @@ interface PaginatedItems {
  * @param loadEvent - 包含 fetch 和 url 的对象
  * @returns 包含商品数据与分页信息的对象
  */
-export async function load({ fetch, url }: ServerLoad): Promise<{
+export async function load({ fetch, url, request }: ServerLoad): Promise<{
     items: BaseItem[];
     searchQuery: string;
     page: number;
@@ -39,7 +41,7 @@ export async function load({ fetch, url }: ServerLoad): Promise<{
     apiUrl.searchParams.append('page', String(page));
     apiUrl.searchParams.append('page_size', String(pageSize));
 
-    const res: Response = await fetch(apiUrl.toString());
+    const res: Response = await serverFetch(request, apiUrl.toString());
 
     if (!res.ok) {
         throw error(res.status, 'Failed to fetch items');

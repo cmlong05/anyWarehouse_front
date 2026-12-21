@@ -1,5 +1,6 @@
 // 加载物料详情数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { logger } from '$lib/logger';
 import { error } from '@sveltejs/kit';
 import { config } from '$lib/config';
@@ -14,10 +15,10 @@ interface QuotationByItemResponse {
 }
 
 /** @type {import('@sveltejs/kit').ServerLoad} */
-export async function load({ params, fetch }: { params: { slug: string }, fetch: typeof globalThis.fetch }) {
+export async function load({ params, fetch, request }: { params: { slug: string }, fetch: typeof globalThis.fetch, request: Request }) {
     const { slug } = params;
     // 获取当前物品信息
-    const itemRes = await fetch(`${config.API_BASE_URL}/product/item/${slug}/`);
+    const itemRes = await serverFetch(request, `${config.API_BASE_URL}/product/item/${slug}/`);
     if (!itemRes.ok) { 
         throw error(itemRes.status, 'Failed to fetch item');
     }
@@ -27,7 +28,7 @@ export async function load({ params, fetch }: { params: { slug: string }, fetch:
     let quotations: QuotationBrief[] = [];
     let bestPrice: QuotationByItemResponse['best_price'] = null;
     try {
-        const quotationRes = await fetch(`${config.API_BASE_URL}/supplier/quotations/by_item/?item_id=${itemDetail.item.id}`);
+        const quotationRes = await serverFetch(request, `${config.API_BASE_URL}/supplier/quotations/by_item/?item_id=${itemDetail.item.id}`);
         if (quotationRes.ok) {
             const quotationData: QuotationByItemResponse = await quotationRes.json();
             quotations = quotationData.quotations;
@@ -40,7 +41,7 @@ export async function load({ params, fetch }: { params: { slug: string }, fetch:
     // 获取物品的变体信息
     let variantInfo: ItemVariantInfo | null = null;
     try {
-        const variantRes = await fetch(`${config.API_BASE_URL}/product/item/${itemDetail.item.id}/variants/`);
+        const variantRes = await serverFetch(request, `${config.API_BASE_URL}/product/item/${itemDetail.item.id}/variants/`);
         if (variantRes.ok) {
             variantInfo = await variantRes.json();
         }
@@ -53,7 +54,7 @@ export async function load({ params, fetch }: { params: { slug: string }, fetch:
     let ebayBaseUrl = '';
     let ebayUrlSuffix = '';
     try {
-        const settingsRes = await fetch(`${config.API_BASE_URL}/index/system-settings/`);
+        const settingsRes = await serverFetch(request, `${config.API_BASE_URL}/index/system-settings/`);
         if (settingsRes.ok) {
             const settingsData = await settingsRes.json();
             aliexpressBaseUrl = settingsData.aliexpress_item_base_url || '';

@@ -1,14 +1,15 @@
 // 加载新增库存数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { config } from '$lib/config';
 import { logger } from '$lib/logger';
 
-export async function load({ params, parent, fetch }) {
+export async function load({ params, parent, fetch, request }) {
     const { containers } = await parent();
     
     try {
         // 获取物品信息以获取展示名称与 SKU
-        const itemRes = await fetch(`${config.API_BASE_URL}/product/item/${params.slug}/`);
+        const itemRes = await serverFetch(request, `${config.API_BASE_URL}/product/item/${params.slug}/`);
         let itemName = params.slug; // 默认使用 slug
         let itemSKU = params.slug; // 默认使用 slug
         

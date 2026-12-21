@@ -1,5 +1,6 @@
 // 加载物料分类详情数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { error } from '@sveltejs/kit';
 import { config } from '$lib/config';
 
@@ -8,9 +9,9 @@ import type { CategoryData } from '$lib';
 
 
 /** @type {import('@sveltejs/kit').ServerLoad} */
-export async function load({ params, fetch }: { params: { slug: string }, fetch: typeof globalThis.fetch }): Promise<{ category_details: CategoryData }> {
+export async function load({ params, fetch, request }: { params: { slug: string }, fetch: typeof globalThis.fetch, request: Request }): Promise<{ category_details: CategoryData }> {
     const { slug } = params;
-    const res = await fetch(`${config.API_BASE_URL}/product/category/${slug}/`);
+    const res = await serverFetch(request, `${config.API_BASE_URL}/product/category/${slug}/`);
     if (!res.ok) {
         throw error(res.status, 'Failed to fetch category');
     }

@@ -1,12 +1,13 @@
 // 加载库存模块布局数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { logger } from '$lib/logger';
 import { config } from '$lib/config';
 import type { ContainerBriefID } from '$lib';
 
-export async function load({ fetch }) {
+export async function load({ fetch, request }) {
     try {
-        const containerRes = await fetch(`${config.API_BASE_URL}/warehouse/container-brief/`);
+        const containerRes = await serverFetch(request, `${config.API_BASE_URL}/warehouse/container-brief/`);
         if (!containerRes.ok) {
             logger.error('Failed to fetch containers:', containerRes.status);
             return {

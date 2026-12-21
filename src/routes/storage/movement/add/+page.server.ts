@@ -1,12 +1,13 @@
 // 加载新增库存流水数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { logger } from '$lib/logger';
 import { config } from '$lib/config';
 import type { ContainerBriefID } from '$lib';
 
-export async function load({ fetch, url }) {
+export async function load({ fetch, url, request }) {
     try {
-        const containerRes = await fetch(`${config.API_BASE_URL}/warehouse/container-brief/`);
+        const containerRes = await serverFetch(request, `${config.API_BASE_URL}/warehouse/container-brief/`);
         const containers: ContainerBriefID[] = containerRes.ok ? await containerRes.json() : [];
         return {
             containers,

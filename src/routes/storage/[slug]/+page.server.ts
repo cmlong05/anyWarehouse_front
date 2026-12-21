@@ -1,16 +1,17 @@
 // 加载库存详情数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { logger } from '$lib/logger';
 import { error, isHttpError } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { StorageStandard } from '$lib';
 
-export async function load({ params, fetch, parent }) {
+export async function load({ params, fetch, parent, request }) {
     const { containers } = await parent();
     const { slug } = params;
     
     try {
-        const storageRes = await fetch(`${config.API_BASE_URL}/warehouse/storage/${slug}/`);
+        const storageRes = await serverFetch(request, `${config.API_BASE_URL}/warehouse/storage/${slug}/`);
         if (!storageRes.ok) {
             throw error(storageRes.status, 'Failed to fetch storage');
         }
@@ -18,7 +19,7 @@ export async function load({ params, fetch, parent }) {
         const storageDetail: StorageStandard = await storageRes.json();
         
         // 获取物品详情以获取 SKU
-        const itemRes = await fetch(`${config.API_BASE_URL}/product/item/${storageDetail.item}/`);
+        const itemRes = await serverFetch(request, `${config.API_BASE_URL}/product/item/${storageDetail.item}/`);
         let itemSKU = storageDetail.item.toString(); // 默认使用 ID
         
         if (itemRes.ok) {

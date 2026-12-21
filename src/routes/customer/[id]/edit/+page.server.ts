@@ -3,8 +3,8 @@
 import type { PageServerLoad } from './$types';
 import { fetchCustomerById } from '../customer-loader';
 
-export const load: PageServerLoad = async ({ params, fetch }) => {
-    const customer = await fetchCustomerById(params.id, fetch);
+export const load: PageServerLoad = async ({ params, request }) => {
+    const customer = await fetchCustomerById(params.id, request);
 
     return {
         customer

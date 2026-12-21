@@ -1,13 +1,14 @@
 // 加载新增物料分类数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { config } from '$lib/config';
 import { logger } from '$lib/logger';
 import type { Category, CategoryData } from '$lib';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, fetch }) => {
+export const load: PageServerLoad = async ({ url, fetch, request }) => {
     // 获取所有分类列表用于父分类选择
-    const categoriesRes = await fetch(`${config.API_BASE_URL}/product/category/`);
+    const categoriesRes = await serverFetch(request, `${config.API_BASE_URL}/product/category/`);
     let categories: Category[] = [];
     if (categoriesRes.ok) {
         categories = await categoriesRes.json();
@@ -19,7 +20,7 @@ export const load: PageServerLoad = async ({ url, fetch }) => {
     
     if (parentId) {
         try {
-            const categoryRes = await fetch(`${config.API_BASE_URL}/product/category/${parentId}/`);
+            const categoryRes = await serverFetch(request, `${config.API_BASE_URL}/product/category/${parentId}/`);
             if (categoryRes.ok) {
                 const categoryData: CategoryData = await categoryRes.json();
                 parentCategory = categoryData.category;

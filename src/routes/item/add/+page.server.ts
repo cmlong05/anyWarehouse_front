@@ -1,14 +1,15 @@
 // 加载新增物料数据
 // 被依赖：无
+import { serverFetch } from '$lib/server/apiFetch';
 import { logger } from '$lib/logger';
 import { error, isHttpError } from '@sveltejs/kit';
 import { config } from '$lib/config';
 import type { Category } from '$lib/index';
 
 
-export async function load({ fetch, url }) {
+export async function load({ fetch, url, request }) {
     try {
-        const res = await fetch(`${config.API_BASE_URL}/product/category/`);
+        const res = await serverFetch(request, `${config.API_BASE_URL}/product/category/`);
         if (!res.ok) {
             throw error(res.status, 'Failed to fetch categories');
         }
@@ -24,7 +25,7 @@ export async function load({ fetch, url }) {
         
         if (copyFromParam) {
             try {
-                const itemRes = await fetch(`${config.API_BASE_URL}/product/item/${copyFromParam}/`);
+                const itemRes = await serverFetch(request, `${config.API_BASE_URL}/product/item/${copyFromParam}/`);
                 if (itemRes.ok) {
                     const responseData = await itemRes.json();
                     // API 返回的是嵌套结构 { item: {...} }
