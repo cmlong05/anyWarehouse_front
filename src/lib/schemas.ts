@@ -140,9 +140,10 @@ export const customerSchema = partySchema.extend({
 });
 
 export const customerAddressSchema = z.object({
-    name: z.string()
-        .min(1, '地址名称不能为空')
-        .max(50, '地址名称不能超过50个字符'),
+    company: z.string()
+        .max(100, '公司名称不能超过100个字符')
+        .optional()
+        .or(z.literal('')),
     tax_number: z.string()
         .max(50, '税号不能超过50个字符')
         .optional()
@@ -153,6 +154,19 @@ export const customerAddressSchema = z.object({
         .or(z.literal('')),
     phone: z.string()
         .max(30, '联系电话不能超过30个字符')
+        .optional()
+        .or(z.literal('')),
+    mobile: z.string()
+        .max(30, '手机号码不能超过30个字符')
+        .optional()
+        .or(z.literal('')),
+    email: z.string()
+        .email('请输入有效的邮箱地址')
+        .max(100, '邮箱不能超过100个字符')
+        .optional()
+        .or(z.literal('')),
+    country: z.string()
+        .max(50, '国家不能超过50个字符')
         .optional()
         .or(z.literal('')),
     province: z.string()
@@ -167,9 +181,18 @@ export const customerAddressSchema = z.object({
         .max(50, '区县不能超过50个字符')
         .optional()
         .or(z.literal('')),
+    postal_code: z.string()
+        .max(20, '邮编不能超过20个字符')
+        .optional()
+        .or(z.literal('')),
     detail_address: z.string()
-        .min(1, '详细地址不能为空')
-        .max(200, '详细地址不能超过200个字符'),
+        .max(200, '详细地址不能超过200个字符')
+        .optional()
+        .or(z.literal('')),
+    detail_address2: z.string()
+        .max(200, '地址2不能超过200个字符')
+        .optional()
+        .or(z.literal('')),
     is_default: z.boolean().default(false),
     status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
     remark: z.string()

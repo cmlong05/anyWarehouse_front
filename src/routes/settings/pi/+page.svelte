@@ -8,6 +8,8 @@
     import { Alert, Loading } from '$lib/components';
 
     let loading = $state(true);
+    let loaded = $state(false);
+    let loadFailed = $state(false);
     let saving = $state(false);
     let error = $state<string | null>(null);
     let success = $state<string | null>(null);
@@ -26,7 +28,10 @@
 
     async function loadSettings() {
         loading = true;
+        loaded = false;
+        loadFailed = false;
         error = null;
+        success = null;
         try {
             const data = await systemSettingAPI.get();
             piCompanyName = data.pi_company_name || '';
@@ -36,7 +41,9 @@
             piNotes = data.pi_notes || '';
             updatedAt = data.updated_at || '';
             updatedBy = data.updated_by_username || '-';
+            loaded = true;
         } catch (err) {
+            loadFailed = true;
             error = err instanceof Error ? err.message : '加载系统设置失败';
         } finally {
             loading = false;
@@ -44,6 +51,7 @@
     }
 
     async function saveSettings() {
+        if (!loaded || saving) return;
         saving = true;
         error = null;
         success = null;
@@ -81,6 +89,20 @@
 
     {#if loading}
         <Loading />
+    {:else if loadFailed}
+        {#if error}
+            <Alert {error} onDismiss={() => (error = null)} />
+        {/if}
+        <div class="mb-4">
+            <button
+                type="button"
+                class="px-4 py-2 rounded border border-gray-300 bg-white text-gray-700 text-sm hover:bg-gray-50 transition-colors"
+                onclick={loadSettings}
+                disabled={loading}
+            >
+                重试
+            </button>
+        </div>
     {:else}
         {#if error}
             <Alert {error} onDismiss={() => (error = null)} />
@@ -92,6 +114,7 @@
             </div>
         {/if}
 
+        {#if loaded}
         <div class="rounded-lg bg-white shadow p-4 sm:p-6 space-y-4">
             <div>
                 <label for="piCompanyName" class="block text-sm text-gray-700 mb-1">公司名称</label>
@@ -157,12 +180,13 @@
                 <button
                     type="button"
                     class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
-                    disabled={saving}
+                    disabled={saving || !loaded}
                     onclick={saveSettings}
                 >
                     {saving ? '保存中...' : '保存'}
                 </button>
             </div>
         </div>
+        {/if}
     {/if}
 </div>

@@ -15,8 +15,9 @@
     import Svelecte from 'svelecte';
     import { getCurrencySymbol } from '$lib/utils/formatters';
     import { formatAddressInline } from '$lib/utils';
+    import { getErrorMessage } from '$lib/utils/errors';
+    import { itemAPI } from '$lib/api';
     import { DateInput, NumberStepper } from '../ui';
-    import { config } from '$lib/config';
     import type { ItemVariant } from '$lib/types/variant';
     import { buildVariantAttributes } from '$lib/utils/variant';
     import { AddressInfo } from '$lib/components';
@@ -123,6 +124,8 @@
     let hasAppliedInitialShippingAddress = $state(false);
     let hasAppliedInitialItems = $state(false);
     let hasAppliedInitialShippingSnapshot = $state(false);
+    let variantError = $state('');
+    let loadingVariants = $state(false);
 
     function toDisplayText(value: unknown): string {
         if (value === null || value === undefined) return '';
@@ -231,6 +234,7 @@
     }
 
     function handleQuotationSelect(selected: QuotationOption | undefined) {
+        variantError = '';
         if (selected && 'quotation' in selected) {
             const q = selected.quotation as { 
                 id: number; 
@@ -320,36 +324,22 @@
         handleQuotationSelect(selected);
     }
 
-    // 获取物品的变体列表
-    async function fetchItemVariants(itemId: number): Promise<ItemVariant[]> {
-        try {
-            const response = await fetch(`${config.API_BASE_URL}/product/item/${itemId}/variants/`);
-            if (response.ok) {
-                const data = await response.json();
-                return data.variants || [];
-            }
-        } catch (err) {
-            // 获取变体列表失败
-        }
-        return [];
-    }
-    
     // 检查是否为变体母版
     function isVariantTemplate(quotation: unknown): boolean {
         const q = quotation as { item_is_variant_template?: boolean; is_variant_template?: boolean };
         return q.item_is_variant_template === true || q.is_variant_template === true;
     }
-    
+
     async function handleAddItem() {
         if (!validateItem()) return;
-        
+
         // 获取当前要添加的报价信息
-const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => opt.value === currentItem.quotation)?.quotation) as { 
-            id: number; 
-            item?: number; 
-            sku?: string; 
+const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => opt.value === currentItem.quotation)?.quotation) as {
+            id: number;
+            item?: number;
+            sku?: string;
             item_sku?: string;
-            item_name?: string; 
+            item_name?: string;
             item_name_en?: string;
             price: string;
             item_total_storage?: number;
@@ -360,20 +350,45 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             parent_item_name?: string;
             parent_item_sku?: string;
         } | undefined;
-        
+
         if (!quotation) return;
-        
+
         const isTemplate = isVariantTemplate(quotation);
-        
+
         // 单个变体子项报价（非母版展开）：插入到同一母版分组的位置，而不是列表底部
         if (!isTemplate && quotation.is_variant && quotation.parent_item_id) {
-            await addVariantChildItem(quotation);
-            // 重置当前项和选择
-            selectedQuotation = undefined;
-            resetCurrentItem();
+            if (loadingVariants) return;
+            loadingVariants = true;
+            try {
+                await addVariantChildItem(quotation);
+                variantError = '';
+                // 重置当前项和选择
+                selectedQuotation = undefined;
+                resetCurrentItem();
+            } catch (err) {
+                variantError = getErrorMessage(err, '加载变体信息失败，请重试');
+            } finally {
+                loadingVariants = false;
+            }
             return;
         }
-        
+
+        // 变体母版先加载变体列表，加载成功后才插入主项/展开子项
+        let variants: ItemVariant[] = [];
+        if (isTemplate && quotation.item) {
+            if (loadingVariants) return;
+            loadingVariants = true;
+            try {
+                variants = await itemAPI.getVariants(quotation.item);
+                variantError = '';
+            } catch (err) {
+                variantError = getErrorMessage(err, '加载变体列表失败，请重试');
+                return;
+            } finally {
+                loadingVariants = false;
+            }
+        }
+
         // 添加主项
         const parentId = `item_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         const newItem: OrderFormItem = {
@@ -391,13 +406,12 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             isVariantChild: false,
             item_detail: currentItem.item_detail,
         };
-        
+
         // 将新项目添加到列表
         const currentItems = [...formData.items, newItem];
-        
+
         // 如果是变体母版，自动展开变体子项
-        if (isVariantTemplate(quotation) && quotation.item) {
-            const variants = await fetchItemVariants(quotation.item);
+        if (isTemplate && quotation.item) {
             if (variants.length > 0) {
                 // 尝试从 sessionStorage 获取预加载的报价价格信息
                 let preloadPrices: Record<string, { price: number; currency: string }> = {};
@@ -410,24 +424,24 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
                 } catch {
                     // 忽略解析错误
                 }
-                
+
                 const variantItems: OrderFormItem[] = variants.map((variant, idx) => {
-                    const variantDetail = variant.variant_item_detail as { 
-                        id: number; 
-                        SKU: string; 
+                    const variantDetail = variant.variant_item_detail as {
+                        id: number;
+                        SKU: string;
                         name: string;
                         name_en?: string;
                         b_Price?: string;
                         total_storage?: number;
                     } | null;
-                    
+
                     const variantSku = variantDetail?.SKU || '';
                     // 优先使用预加载的报价价格，如果没有则使用基础价格
                     const unitPrice = preloadPrices[variantSku]?.price ?? parseFloat(variantDetail?.b_Price || '0') ?? 0;
-                    
+
                     // 构建变体属性数组
                     const attrValues = buildVariantAttributes(variant.attribute_values_detail);
-                    
+
                     return {
                         id: `item_${Date.now()}_${idx}_${Math.random().toString(36).substr(2, 9)}`,
                         item: variant.variant_item,
@@ -451,7 +465,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
                         },
                     };
                 });
-                
+
                 // 将变体子项添加到主项后面
                 formData.items = [...currentItems, ...variantItems];
             } else {
@@ -460,7 +474,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
         } else {
             formData.items = currentItems;
         }
-        
+
         // 重置当前项和选择
         selectedQuotation = undefined;
         resetCurrentItem();
@@ -479,16 +493,11 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
         item_total_storage?: number;
     }) {
         const parentItemId = quotation.parent_item_id!;
-        
+
         // 从母版的变体列表中补充属性徽标信息（与母版展开逻辑一致）
-        let variantAttributes: Array<{ value: string; color?: string }> = [];
-        try {
-            const variants = await fetchItemVariants(parentItemId);
-            const variant = variants.find(v => v.variant_item === quotation.item);
-            variantAttributes = buildVariantAttributes(variant?.attribute_values_detail);
-        } catch {
-            // 获取失败仅缺少属性徽标，不影响添加
-        }
+        const variants = await itemAPI.getVariants(parentItemId);
+        const variant = variants.find(v => v.variant_item === quotation.item);
+        const variantAttributes = buildVariantAttributes(variant?.attribute_values_detail);
         
         const childItem: OrderFormItem = {
             id: `item_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -763,6 +772,21 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
         </div>
     </div>
     
+    <!-- 变体加载错误 -->
+    {#if variantError}
+        <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
+            <span>{variantError}</span>
+            <button
+                type="button"
+                class="px-3 py-1 bg-white border border-red-300 rounded hover:bg-red-100 shrink-0 disabled:opacity-50"
+                disabled={loading || loadingVariants}
+                onclick={() => void handleAddItem()}
+            >
+                {loadingVariants ? '重试中...' : '重试'}
+            </button>
+        </div>
+    {/if}
+
     <!-- 订单明细 -->
     <OrderFormItemsSection
         items={formData.items}

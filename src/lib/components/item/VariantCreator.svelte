@@ -4,8 +4,7 @@
 - `lib/components/item/ItemVariantManager.svelte`
 -->
 <script lang="ts">
-    import { apiClient } from '$lib/api';
-    import { config } from '$lib/config';
+    import { apiClient, attributeAPI } from '$lib/api';
     import type { ItemAttribute, ItemAttributeValue, BulkCreateVariantsResponse } from '$lib/types/variant';
     import { NumberStepper } from '$lib/components/ui';
 
@@ -39,14 +38,14 @@
     // 加载属性数据
     async function loadData() {
         loading = true;
+        error = null;
         try {
-            const [attrRes, valuesRes] = await Promise.all([
-                fetch(`${config.API_BASE_URL}/product/attributes/`),
-                fetch(`${config.API_BASE_URL}/product/attribute-values/`)
+            const [attrs, values] = await Promise.all([
+                attributeAPI.listAttributes(),
+                attributeAPI.listValues()
             ]);
-
-            if (attrRes.ok) attributes = await attrRes.json();
-            if (valuesRes.ok) attributeValues = await valuesRes.json();
+            attributes = attrs;
+            attributeValues = values;
         } catch (e) {
             error = '加载数据失败';
         } finally {

@@ -98,6 +98,8 @@
             <span class="text-xs text-gray-500 mt-1 block">编辑模式不可更改关联订单</span>
         {:else if orderLocked}
             <span class="text-xs text-gray-500 mt-1 block">来自销售订单页面创建，关联订单已锁定。</span>
+        {:else}
+            <span class="text-xs text-gray-500 mt-1 block">共 {availableOrders.length} 个可发货订单</span>
         {/if}
     </div>
 </div>

@@ -23,6 +23,13 @@ export interface ComponentFormData {
     note: string;
 }
 
+export class BOMRefreshError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'BOMRefreshError';
+    }
+}
+
 export function useBOMManager(itemId: number, itemSKU: string) {
     // 数据状态
     let components = $state<ComponentDetail[]>([]);
@@ -40,7 +47,7 @@ export function useBOMManager(itemId: number, itemSKU: string) {
     let sortedComponents = $derived([...components].sort((a, b) => a.order - b.order));
 
     // 加载所有数据
-    async function loadData() {
+    async function loadData(): Promise<boolean> {
         loading = true;
         error = null;
         try {
@@ -56,12 +63,20 @@ export function useBOMManager(itemId: number, itemSKU: string) {
             totalComponents = totalRes.total_components;
             // 清空计算结果
             maxProducibleResult = null;
+            return true;
         } catch (err) {
-            error = err instanceof Error ? err.message : '加载数据失败';
+            error = getErrorMessage(err, '加载数据失败');
             logger.error('加载BOM数据失败', err);
+            return false;
         } finally {
             loading = false;
         }
+    }
+
+    async function refreshAfterMutation(failureMessage: string): Promise<void> {
+        if (await loadData()) return;
+        error = failureMessage;
+        throw new BOMRefreshError(failureMessage);
     }
 
     // 添加组件
@@ -74,9 +89,12 @@ export function useBOMManager(itemId: number, itemSKU: string) {
                 order: data.order,
                 note: data.note
             });
-            await loadData();
+            await refreshAfterMutation(
+                '组件已成功添加，仅刷新 BOM 数据失败，请点击“重试”重新加载，无需重复添加。'
+            );
             return true;
         } catch (err) {
+            if (err instanceof BOMRefreshError) throw err;
             const message = getErrorMessage(err, '添加失败');
             if (message.includes('circular')) {
                 throw new Error('不能创建循环依赖（子物品不能是父物品的父级）');
@@ -93,10 +111,13 @@ export function useBOMManager(itemId: number, itemSKU: string) {
                 order: data.order,
                 note: data.note
             });
-            await loadData();
+            await refreshAfterMutation(
+                '组件已成功保存，仅刷新 BOM 数据失败，请点击“重试”重新加载。'
+            );
             return true;
         } catch (err) {
-            throw new Error('更新失败，请重试');
+            if (err instanceof BOMRefreshError) throw err;
+            throw new Error(getErrorMessage(err, '更新失败'));
         }
     }
 
@@ -104,9 +125,12 @@ export function useBOMManager(itemId: number, itemSKU: string) {
     async function deleteComponent(componentId: number): Promise<boolean> {
         try {
             await componentAPI.delete(componentId);
-            await loadData();
+            await refreshAfterMutation(
+                '组件已成功删除，仅刷新 BOM 数据失败，请点击“重试”重新加载，无需重复删除。'
+            );
             return true;
         } catch (err) {
+            if (err instanceof BOMRefreshError) throw err;
             throw new Error(getErrorMessage(err, '删除失败'));
         }
     }

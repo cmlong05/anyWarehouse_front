@@ -56,16 +56,18 @@ export function useShipmentDetail(shipmentId: () => number) {
     let linkingPackage = $state(false);
     let selectedPackageId = $state<number | null>(null);
 
-    async function loadShipment(id?: number, options?: { silent?: boolean }) {
+    async function loadShipment(id?: number, options?: { silent?: boolean }): Promise<boolean> {
         const targetId = id || shipmentId();
-        if (!targetId || isNaN(targetId)) return;
-        
+        if (!targetId || isNaN(targetId)) return false;
+
         try {
             if (!options?.silent) loading = true;
             error = '';
             shipment = await shipmentAPI.get(targetId);
+            return true;
         } catch (err) {
             error = getErrorMessage(err, '加载发货批次失败');
+            return false;
         } finally {
             if (!options?.silent) loading = false;
         }
@@ -111,7 +113,11 @@ export function useShipmentDetail(shipmentId: () => number) {
                     await shipmentAPI.syncItems(shipment.id);
                     break;
             }
-            await loadShipment();
+            const refreshed = await loadShipment();
+            if (!refreshed) {
+                error = error || '操作已提交，但刷新发货单失败，请重试';
+                return false;
+            }
             return true;
         } catch (err) {
             error = getErrorMessage(err, '操作失败');
@@ -161,7 +167,7 @@ export function useShipmentDetail(shipmentId: () => number) {
         
         try {
             await packageAPI.addToShipment(selectedPackageId, shipment.id);
-            await loadShipment();
+            if (!(await loadShipment())) return false;
             selectedPackageId = null;
             await loadAvailablePackages();
             return true;

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from 'svelte';
     import { superForm } from 'sveltekit-superforms';
     import { zod4Client } from 'sveltekit-superforms/adapters';
     import Svelecte from 'svelecte';
@@ -154,6 +155,8 @@
     });
 
     let orders = $state<OrderOption[]>([]);
+    let ordersPartnerId = $state('');
+    let ordersLoadError = $state('');
     let rows = $state<AllocationRow[]>([]);
     let orderSearch = $state('');
     let loadingOrders = $state(false);
@@ -192,10 +195,14 @@
         return Number.isFinite(value) ? value.toFixed(2) : '-';
     }
 
+    const ownedOrders = $derived(
+        ordersPartnerId === $form.partnerId ? orders : []
+    );
+
     // 编辑旧单据时，已分摊的订单可能不在前 100 条订单里，补进选项避免下拉框显示为空。
     const recordOrderOptions = $derived.by((): OrderOption[] => {
         if (!record || $form.partnerId !== getRecordPartnerId(record)) return [];
-        const known = new Set(orders.map((order) => order.id));
+        const known = new Set(ownedOrders.map((order) => order.id));
         return record.allocations
             .map((allocation) => ({
                 id:
@@ -208,7 +215,7 @@
             .filter((order) => !known.has(order.id));
     });
 
-    const selectableOrders = $derived([...orders, ...recordOrderOptions]);
+    const selectableOrders = $derived([...ownedOrders, ...recordOrderOptions]);
 
     function orderOptionsFor(rowKey: number) {
         const selected = new Set(
@@ -264,12 +271,22 @@
         return undefined;
     }
 
+    let ordersLoadSeq = 0;
+
     async function loadOrders(partnerId: string, search = '') {
+        const seq = ++ordersLoadSeq;
+        ordersLoadError = '';
         if (!partnerId) {
             orders = [];
+            ordersPartnerId = '';
+            loadingOrders = false;
             return;
         }
 
+        if (ordersPartnerId !== partnerId) {
+            orders = [];
+            ordersPartnerId = partnerId;
+        }
         loadingOrders = true;
         try {
             let result: PurchaseOrderBrief[] | SalesOrderBrief[];
@@ -288,11 +305,13 @@
                 });
                 result = response.results;
             }
+            if (seq !== ordersLoadSeq) return;
 
             // 保留当前已选中的订单，避免搜索后下拉框变空。
             const keepIds = new Set(rows.map((row) => row.orderId).filter(Boolean));
+            const existingOrders = ordersPartnerId === partnerId ? orders : [];
             const merged = new Map(
-                orders
+                existingOrders
                     .filter((order) => keepIds.has(String(order.id)))
                     .map((order) => [order.id, order])
             );
@@ -304,25 +323,35 @@
                 });
             }
             orders = [...merged.values()];
+            ordersPartnerId = partnerId;
         } catch (error) {
-            submitError =
-                error instanceof Error ? error.message : `${copy.orderLabel}加载失败`;
+            if (seq !== ordersLoadSeq) return;
             orders = [];
+            ordersPartnerId = partnerId;
+            ordersLoadError =
+                error instanceof Error ? error.message : `${copy.orderLabel}加载失败`;
         } finally {
-            loadingOrders = false;
+            if (seq === ordersLoadSeq) loadingOrders = false;
         }
     }
 
-    async function searchOrders() {
+    async function retryLoadOrders() {
         await loadOrders($form.partnerId, orderSearch.trim());
+    }
+
+    async function searchOrders() {
+        await retryLoadOrders();
     }
 
     async function handlePartnerChange(partnerId: string) {
         submitError = '';
         allocationError = '';
+        ordersLoadError = '';
         orderSearch = '';
         form.update((current) => ({ ...current, partnerId }));
         rows = [];
+        orders = [];
+        ordersPartnerId = '';
         await loadOrders(partnerId);
     }
 
@@ -337,6 +366,9 @@
         for (const row of rows) {
             const value = row.amount;
             if (!row.orderId) return `请为每笔分摊选择${copy.orderLabel}`;
+            if (!selectableOrders.some((order) => String(order.id) === row.orderId)) {
+                return `所选${copy.orderLabel}已失效，请重新选择`;
+            }
             if (value === null || !Number.isFinite(value) || value === 0) {
                 return '分摊金额必须为非零数字';
             }
@@ -450,27 +482,39 @@
     }
 
     $effect(() => {
-        if (!open) return;
-        const initialForm = createInitialForm();
-        reset({ data: initialForm, keepMessage: true });
-        rows = buildInitialRows(record);
-        orderSearch = '';
-        attachment = null;
-        submitError = '';
-        amountError = '';
-        allocationError = '';
-        if (fixedOrder) {
-            loadingOrders = false;
-            orders = [
-                {
-                    id: fixedOrder.orderId,
-                    order_number: fixedOrder.orderNumber || `#${fixedOrder.orderId}`,
-                    currency: fixedOrder.currency || 'CNY'
-                }
-            ];
-        } else {
-            void loadOrders(initialForm.partnerId);
+        if (!open) {
+            untrack(() => {
+                ordersLoadSeq++;
+                loadingOrders = false;
+            });
+            return;
         }
+        untrack(() => {
+            const initialForm = createInitialForm();
+            reset({ data: initialForm, keepMessage: true });
+            rows = buildInitialRows(record);
+            orders = [];
+            ordersPartnerId = '';
+            ordersLoadError = '';
+            loadingOrders = false;
+            orderSearch = '';
+            attachment = null;
+            submitError = '';
+            amountError = '';
+            allocationError = '';
+            if (fixedOrder) {
+                ordersPartnerId = String(fixedOrder.partnerId);
+                orders = [
+                    {
+                        id: fixedOrder.orderId,
+                        order_number: fixedOrder.orderNumber || `#${fixedOrder.orderId}`,
+                        currency: fixedOrder.currency || 'CNY'
+                    }
+                ];
+            } else {
+                void loadOrders(initialForm.partnerId);
+            }
+        });
     });
 
     function handleClose(reason: ModalCloseReason) {
@@ -628,6 +672,20 @@
                     + 添加分摊
                 </button>
             </div>
+
+            {#if ordersLoadError}
+                <div class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    <span>{ordersLoadError}</span>
+                    <button
+                        type="button"
+                        class="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        onclick={() => void retryLoadOrders()}
+                        disabled={loadingOrders}
+                    >
+                        {loadingOrders ? '重试中...' : '重试'}
+                    </button>
+                </div>
+            {/if}
 
             <div class="mb-3 flex gap-2">
                 <input

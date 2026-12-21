@@ -4,10 +4,12 @@
 -->
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { systemSettingAPI } from '$lib/api';
+    import { systemSettingAPI, type SystemSettingUpdateRequest } from '$lib/api';
     import { Alert, Loading } from '$lib/components';
 
     let loading = $state(true);
+    let loaded = $state(false);
+    let loadFailed = $state(false);
     let saving = $state(false);
     let error = $state<string | null>(null);
     let success = $state<string | null>(null);
@@ -44,7 +46,7 @@
         trimmedEbay !== savedEbayBaseUrl ||
         trimmedEbaySuffix !== savedEbayUrlSuffix
     );
-    const canSave = $derived(isDirty && !aliexpressUrlError && !ebayUrlError && !saving);
+    const canSave = $derived(loaded && isDirty && !aliexpressUrlError && !ebayUrlError && !saving);
 
     function buildPreviewUrl(base: string, externalId: string, urlError: string | null, suffix: string = ''): string {
         const id = externalId.trim();
@@ -69,9 +71,12 @@
         success = null;
     }
 
-    onMount(async () => {
+    async function loadSettings() {
         loading = true;
+        loaded = false;
+        loadFailed = false;
         error = null;
+        success = null;
         try {
             const data = await systemSettingAPI.get();
             aliexpressBaseUrl = data.aliexpress_item_base_url || '';
@@ -84,27 +89,41 @@
             savedEbayUrlSuffix = ebayUrlSuffix.trim();
             updatedAt = data.updated_at || '';
             updatedBy = data.updated_by_username || '-';
+            loaded = true;
         } catch (err) {
+            loadFailed = true;
             error = err instanceof Error ? err.message : '加载设置失败';
         } finally {
             loading = false;
         }
-    });
+    }
+
+    onMount(loadSettings);
 
     async function saveSettings(event?: SubmitEvent) {
         event?.preventDefault();
-        if (!canSave) return;
+        if (!loaded || !canSave) return;
+
+        const payload: SystemSettingUpdateRequest = {};
+        if (trimmedAliexpress !== savedAliexpressBaseUrl) {
+            payload.aliexpress_item_base_url = trimmedAliexpress;
+        }
+        if (trimmedAliexpressSuffix !== savedAliexpressUrlSuffix) {
+            payload.aliexpress_item_url_suffix = trimmedAliexpressSuffix;
+        }
+        if (trimmedEbay !== savedEbayBaseUrl) {
+            payload.ebay_item_base_url = trimmedEbay;
+        }
+        if (trimmedEbaySuffix !== savedEbayUrlSuffix) {
+            payload.ebay_item_url_suffix = trimmedEbaySuffix;
+        }
+        if (Object.keys(payload).length === 0) return;
 
         saving = true;
         error = null;
         success = null;
         try {
-            const data = await systemSettingAPI.update({
-                aliexpress_item_base_url: trimmedAliexpress,
-                aliexpress_item_url_suffix: trimmedAliexpressSuffix,
-                ebay_item_base_url: trimmedEbay,
-                ebay_item_url_suffix: trimmedEbaySuffix,
-            });
+            const data = await systemSettingAPI.update(payload);
             aliexpressBaseUrl = data.aliexpress_item_base_url || '';
             savedAliexpressBaseUrl = aliexpressBaseUrl.trim();
             aliexpressUrlSuffix = data.aliexpress_item_url_suffix || '';
@@ -137,6 +156,20 @@
 
     {#if loading}
         <Loading />
+    {:else if loadFailed}
+        {#if error}
+            <Alert {error} onDismiss={() => (error = null)} />
+        {/if}
+        <div class="mb-4">
+            <button
+                type="button"
+                class="px-4 py-2 rounded border border-gray-300 bg-white text-gray-700 text-sm hover:bg-gray-50 transition-colors"
+                onclick={loadSettings}
+                disabled={loading}
+            >
+                重试
+            </button>
+        </div>
     {:else}
         {#if error}
             <Alert {error} onDismiss={() => (error = null)} />
@@ -152,6 +185,7 @@
             </div>
         {/if}
 
+        {#if loaded}
         <form class="space-y-4" onsubmit={saveSettings}>
             <!-- AliExpress -->
             <div class="rounded-lg bg-white shadow p-4 sm:p-6 space-y-4">
@@ -333,5 +367,6 @@
                 </div>
             </div>
         </form>
+        {/if}
     {/if}
 </div>

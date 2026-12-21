@@ -9,6 +9,7 @@ import type { Handle } from '@sveltejs/kit';
 import { config } from '$lib/config';
 
 const PUBLIC_ROUTES = ['/login'];
+const isAdminRoute = (pathname: string) => pathname === '/settings' || pathname.startsWith('/settings/');
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
@@ -34,6 +35,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 
 		const user = await res.json();
+		if (isAdminRoute(pathname) && user?.is_staff !== true) {
+			return Response.redirect(`${event.url.origin}/`, 302);
+		}
 		event.locals.user = user;
 	} catch {
 		return Response.redirect(`${event.url.origin}/login?redirect=${encodeURIComponent(pathname)}`, 302);

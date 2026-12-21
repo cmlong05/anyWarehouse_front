@@ -30,7 +30,7 @@ export interface OrderItemLike {
 export function buildInitialOrderItems(
     existingItems: OrderItemLike[] | undefined,
     expandedPreloadItems: OrderFormItem[] | undefined,
-    preloadItems: PreloadItem[] | null | undefined
+    preloadItems?: PreloadItem[] | null
 ): OrderFormItem[] | undefined {
     if (existingItems && existingItems.length > 0) {
         return existingItems.map((item) => ({

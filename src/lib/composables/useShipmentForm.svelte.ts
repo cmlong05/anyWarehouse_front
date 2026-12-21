@@ -2,7 +2,7 @@
  * 发货单表单共享逻辑
  */
 import { shipmentAPI, salesOrderAPI, customerAPI } from '$lib/api';
-import type { CustomerAddress, SalesOrderBrief, SalesOrderItem } from '$lib/index';
+import type { CustomerAddress, SalesOrder, SalesOrderBrief, SalesOrderItem } from '$lib/index';
 import type { Shipment, ShipmentStatus, ShipmentCreateRequest } from '$lib/shipmentTypes';
 import { safeParseFloat, normalizeAddressValue, addressMatches } from '$lib/utils';
 import { getErrorMessage } from '$lib/utils/errors';
@@ -54,7 +54,6 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
     let detailAddress2 = $state('');
     let remark = $state('');
     let customerAddresses = $state<CustomerAddress[]>([]);
-    let shippingAddressesLoading = $state(false);
     let selectedOrderId = $state<number | null>(null);
     let orderLocked = $state(false);
     // 订单加载请求序号，用于丢弃过期响应（快速切换订单时）
@@ -72,14 +71,27 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
     let saving = $state(false);
     let error = $state('');
     let success = $state('');
+    let initialLoadSucceeded = $state(options.mode === 'create');
+    let itemsLoaded = $state(options.mode === 'create');
+    let initialLoadFailed = $state(false);
+    let ordersLoading = $state(false);
+    let ordersLoadFailed = $state(false);
 
     // 计算属性
+    const canSubmit = $derived(
+        options.mode === 'create' || (initialLoadSucceeded && itemsLoaded)
+    );
     const totalPlanned = $derived(planItems.reduce((sum, item) => sum + item.quantityPlan, 0));
     const totalPending = $derived(availableOrderItems.reduce((sum, item) => sum + (item.quantity_pending_real || 0), 0));
     const totalPrepared = $derived(availableOrderItems.reduce((sum, item) => sum + (item.quantity_prepared || 0), 0));
     const displayableOrderItems = $derived(availableOrderItems.filter(item => !planItems.some(p => p.orderItemId === item.id)));
 
     async function init() {
+        initialLoadFailed = false;
+        if (options.mode === 'edit') {
+            initialLoadSucceeded = false;
+            itemsLoaded = false;
+        }
         try {
             await loadOrders();
 
@@ -95,76 +107,191 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
                 }
             }
         } catch (err) {
+            initialLoadFailed = true;
             error = getErrorMessage(err, '加载数据失败');
         } finally {
             loading = false;
         }
     }
 
-    async function loadOrders() {
+    async function retryInit() {
+        if (loading) return;
+        error = '';
+        success = '';
+        loading = true;
+        await init();
+    }
+
+    function getNextPageNumber(nextUrl: string, currentPage: number): number {
         try {
-            const [confirmedRes, partialRes] = await Promise.all([
-                salesOrderAPI.listBrief({ status: 'confirmed', ordering: 'priority' }),
-                salesOrderAPI.listBrief({ status: 'partial', ordering: 'priority' }),
-            ]);
-            availableOrders = [...confirmedRes.results, ...partialRes.results];
-        } catch (err) {
-            error = getErrorMessage(err, '加载订单失败');
+            const parsed = new URL(nextUrl, 'http://localhost');
+            const nextPage = Number(parsed.searchParams.get('page'));
+            return Number.isInteger(nextPage) && nextPage > currentPage ? nextPage : currentPage + 1;
+        } catch {
+            return currentPage + 1;
         }
     }
 
-    async function loadShipment(id: number) {
-        const shipment = await shipmentAPI.get(id);
-        
-        shipmentNo = shipment.shipment_no;
-        status = shipment.status;
-        shippingAddress = shipment.shipping_address || '';
-        contactPerson = shipment.contact_person || '';
-        contactPhone = shipment.contact_phone || '';
-        notes = shipment.notes || '';
-        selectedOrderId = shipment.order || null;
-        
-        if (selectedOrderId) {
-            await loadOrderItems(selectedOrderId);
-            
-            if (shipment.items?.length) {
-                planItems = shipment.items.map(item => {
-                    const orderItem = availableOrderItems.find(oi => oi.sku === item.sku);
-                    const shipmentQuantity = Math.round(safeParseFloat(item.quantity));
-                    const qtyProcessed = Math.round(safeParseFloat(item.quantity_processed));
-                    const orderQuantity = Math.round(
-                        safeParseFloat(orderItem?.quantity, shipmentQuantity),
-                    );
-                    const maxEditableQuantity = orderItem
-                        ? getMaxEditableShipmentQuantity({
-                            orderQuantity,
-                            quantityInShipments: Math.round(
-                                safeParseFloat(
-                                    orderItem.quantity_in_shipments,
-                                    shipmentQuantity,
-                                ),
-                            ),
-                            currentShipmentQuantity: shipmentQuantity,
-                        })
-                        : Math.max(0, shipmentQuantity - qtyProcessed);
-                    const plannedQuantity = Math.max(0, shipmentQuantity - qtyProcessed);
-                    
-                    return {
-                        id: `plan_${item.id}_${Date.now()}`,
-                        orderItemId: orderItem?.id || 0,
-                        sku: item.sku,
-                        itemName: item.product_name,
-                        itemId: orderItem?.item ?? item.item_detail?.id,
-                        quantityOrdered: orderQuantity,
-                        quantityProcessed: qtyProcessed,
-                        quantityPrepared: Math.round(safeParseFloat(orderItem?.quantity_prepared)),
-                        quantityPendingReal: maxEditableQuantity,
-                        quantityPlan: plannedQuantity,
-                        currentStock: orderItem?.item_detail?.total_storage ?? null,
-                    };
-                });
+    async function fetchAllOrderBriefs(params: { status: string; ordering?: string }): Promise<SalesOrderBrief[]> {
+        const results: SalesOrderBrief[] = [];
+        let page = 1;
+        while (true) {
+            const response = await salesOrderAPI.listBrief({
+                ...params,
+                page,
+                page_size: 100,
+            });
+            results.push(...response.results);
+            if (!response.next || response.results.length === 0) break;
+            page = getNextPageNumber(response.next, page);
+        }
+        return results;
+    }
 
+    async function loadOrders() {
+        if (ordersLoading) return;
+        ordersLoading = true;
+        ordersLoadFailed = false;
+        try {
+            const [confirmed, partial] = await Promise.all([
+                fetchAllOrderBriefs({ status: 'confirmed', ordering: 'priority' }),
+                fetchAllOrderBriefs({ status: 'partial', ordering: 'priority' }),
+            ]);
+            const merged = new Map<number, SalesOrderBrief>();
+            for (const order of [...confirmed, ...partial]) {
+                if (!merged.has(order.id)) merged.set(order.id, order);
             }
+            availableOrders = [...merged.values()];
+        } catch (err) {
+            ordersLoadFailed = true;
+            error = getErrorMessage(err, '加载订单失败');
+        } finally {
+            ordersLoading = false;
+        }
+    }
+
+    async function retryLoadOrders() {
+        if (ordersLoading || loading) return;
+        error = '';
+        await loadOrders();
+        const initialOrderId = options.initialOrderId;
+        if (
+            options.mode === 'create' &&
+            initialOrderId != null &&
+            !ordersLoadFailed &&
+            availableOrders.some(order => order.id === initialOrderId) &&
+            (selectedOrderId !== initialOrderId || availableOrderItems.length === 0)
+        ) {
+            selectedOrderId = initialOrderId;
+            await onOrderSelect(initialOrderId);
+        }
+    }
+
+    function resetFormState() {
+        shipmentNo = '';
+        status = 'draft';
+        shippingAddress = '';
+        contactPerson = '';
+        contactPhone = '';
+        notes = '';
+        companyName = '';
+        paymentTerms = '';
+        email = '';
+        mobile = '';
+        taxNumber = '';
+        country = '';
+        province = '';
+        city = '';
+        district = '';
+        postalCode = '';
+        detailAddress2 = '';
+        remark = '';
+        selectedOrderId = null;
+        customerAddresses = [];
+        availableOrderItems = [];
+        planItems = [];
+    }
+
+    function buildPlanItems(shipment: Shipment): ShipmentPlanItem[] {
+        if (!shipment.items?.length) return [];
+        return shipment.items.map(item => {
+            const orderItem = availableOrderItems.find(oi => oi.sku === item.sku);
+            const shipmentQuantity = Math.round(safeParseFloat(item.quantity));
+            const qtyProcessed = Math.round(safeParseFloat(item.quantity_processed));
+            const orderQuantity = Math.round(
+                safeParseFloat(orderItem?.quantity, shipmentQuantity),
+            );
+            const maxEditableQuantity = orderItem
+                ? getMaxEditableShipmentQuantity({
+                    orderQuantity,
+                    quantityInShipments: Math.round(
+                        safeParseFloat(
+                            orderItem.quantity_in_shipments,
+                            shipmentQuantity,
+                        ),
+                    ),
+                    currentShipmentQuantity: shipmentQuantity,
+                })
+                : Math.max(0, shipmentQuantity - qtyProcessed);
+            const plannedQuantity = Math.max(0, shipmentQuantity - qtyProcessed);
+
+            return {
+                id: `plan_${item.id}_${Date.now()}`,
+                orderItemId: orderItem?.id || 0,
+                sku: item.sku,
+                itemName: item.product_name,
+                itemId: orderItem?.item ?? item.item_detail?.id,
+                quantityOrdered: orderQuantity,
+                quantityProcessed: qtyProcessed,
+                quantityPrepared: Math.round(safeParseFloat(orderItem?.quantity_prepared)),
+                quantityPendingReal: maxEditableQuantity,
+                quantityPlan: plannedQuantity,
+                currentStock: orderItem?.item_detail?.total_storage ?? null,
+            };
+        });
+    }
+
+    async function fetchOrderDetailAndAddresses(orderId: number) {
+        const orderDetail = await salesOrderAPI.get(orderId);
+        const addresses = orderDetail.customer
+            ? await customerAPI.getAddresses(orderDetail.customer)
+            : [];
+        return { orderDetail, addresses };
+    }
+
+    async function loadShipment(id: number) {
+        try {
+            const shipment = await shipmentAPI.get(id);
+            const orderId = shipment.order ?? null;
+            let orderDetail: SalesOrder | null = null;
+            let addresses: CustomerAddress[] = [];
+            if (orderId) {
+                const fetched = await fetchOrderDetailAndAddresses(orderId);
+                orderDetail = fetched.orderDetail;
+                addresses = fetched.addresses;
+            }
+
+            shipmentNo = shipment.shipment_no;
+            status = shipment.status;
+            shippingAddress = shipment.shipping_address || '';
+            contactPerson = shipment.contact_person || '';
+            contactPhone = shipment.contact_phone || '';
+            notes = shipment.notes || '';
+            selectedOrderId = orderId;
+            customerAddresses = addresses;
+            availableOrderItems = [];
+            if (orderDetail) {
+                applyOrderDetail(orderDetail, addresses, false);
+            }
+            planItems = buildPlanItems(shipment);
+            itemsLoaded = true;
+            initialLoadSucceeded = true;
+        } catch (err) {
+            resetFormState();
+            initialLoadSucceeded = false;
+            itemsLoaded = false;
+            initialLoadFailed = true;
+            throw err;
         }
     }
 
@@ -197,22 +324,7 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
         );
     }
 
-    async function loadCustomerAddresses(customerId: number) {
-        shippingAddressesLoading = true;
-        try {
-            customerAddresses = await customerAPI.getAddresses(customerId);
-        } catch (err) {
-            customerAddresses = [];
-        } finally {
-            shippingAddressesLoading = false;
-        }
-    }
-
-    async function loadOrderItems(orderId: number, overwriteAddresses = false) {
-        const token = orderLoadToken;
-        const orderDetail = await salesOrderAPI.get(orderId);
-        if (token !== orderLoadToken) return;
-
+    function applyOrderDetail(orderDetail: SalesOrder, addresses: CustomerAddress[], overwriteAddresses = false) {
         if (overwriteAddresses) {
             shippingAddress = orderDetail.shipping_address || '';
             contactPerson = orderDetail.contact_person || '';
@@ -227,12 +339,7 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
             paymentTerms = orderDetail.payment_terms || paymentTerms;
         }
 
-        if (orderDetail.customer) {
-            await loadCustomerAddresses(orderDetail.customer);
-            if (token !== orderLoadToken) return;
-        } else {
-            customerAddresses = [];
-        }
+        customerAddresses = addresses;
 
         const matchedAddress = findMatchingShippingAddress(orderDetail, customerAddresses);
         if (matchedAddress) {
@@ -265,6 +372,13 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
             quantity_pending_real: safeParseFloat(item.quantity_pending_real),
             quantity_prepared: safeParseFloat(item.quantity_prepared),
         }));
+    }
+
+    async function loadOrderItems(orderId: number, overwriteAddresses = false) {
+        const token = orderLoadToken;
+        const { orderDetail, addresses } = await fetchOrderDetailAndAddresses(orderId);
+        if (token !== orderLoadToken) return;
+        applyOrderDetail(orderDetail, addresses, overwriteAddresses);
     }
 
     async function onOrderSelect(orderId: number) {
@@ -379,6 +493,12 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
 
     async function handleSubmit() {
         if (saving) return;
+        if (!canSubmit) {
+            error = options.mode === 'edit'
+                ? '发货单明细尚未加载成功，请重试后再保存'
+                : '数据尚未加载完成，请稍后重试';
+            return;
+        }
         if (!shipmentNo.trim()) {
             error = '请输入发货批次号';
             return;
@@ -473,7 +593,6 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
         get remark() { return remark; },
         set remark(value) { remark = value; },
         get customerAddresses() { return customerAddresses; },
-        get shippingAddressesLoading() { return shippingAddressesLoading; },
         get notes() { return notes; },
         set notes(value) { notes = value; },
         get selectedOrderId() { return selectedOrderId; },
@@ -484,6 +603,10 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
         get availableOrders() { return availableOrders; },
         get loading() { return loading; },
         get saving() { return saving; },
+        get canSubmit() { return canSubmit; },
+        get initialLoadFailed() { return initialLoadFailed; },
+        get ordersLoading() { return ordersLoading; },
+        get ordersLoadFailed() { return ordersLoadFailed; },
         get error() { return error; },
         set error(value) { error = value; },
         get success() { return success; },
@@ -496,6 +619,8 @@ export function useShipmentForm(options: UseShipmentFormOptions) {
         
         // 方法
         init,
+        retryInit,
+        retryLoadOrders,
         onOrderSelect,
         addItemToPlan,
         addAllToPlan,

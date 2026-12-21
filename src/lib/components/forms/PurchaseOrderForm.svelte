@@ -20,6 +20,7 @@
     import { buildInitialOrderItems } from '$lib/utils/orderFormData';
     import { supplierAPI } from '$lib/api';
     import { logger } from '$lib/logger';
+    import { getErrorMessage } from '$lib/utils/errors';
     import { onMount } from 'svelte';
     
     interface Props {
@@ -59,6 +60,9 @@
     let expandedPreloadItems = $state<OrderFormItem[] | undefined>(undefined);
     // 标记是否已经处理过预加载数据（防止变体展开后长度变化导致无限循环）
     let preloadProcessed = $state(false);
+    let preloadError = $state('');
+    let preloadLoading = $state(false);
+    let preloadProcessing = false;
     
     // 获取货币符号
     
@@ -91,21 +95,29 @@
         loadQuotations();
     });
 
+    async function runPreload() {
+        if (!preloadItems || preloadItems.length === 0 || quotations.length === 0 || preloadProcessed || preloadProcessing) return;
+        preloadProcessing = true;
+        preloadLoading = true;
+        preloadError = '';
+        try {
+            expandedPreloadItems = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
+            preloadProcessed = true;
+        } catch (err) {
+            logger.error('处理预加载物品失败', err);
+            preloadError = getErrorMessage(err, '处理预加载物品失败，请重试');
+        } finally {
+            preloadProcessing = false;
+            preloadLoading = false;
+        }
+    }
+
     // whenever quotations or preloadItems update we need to expand
     // the latter if necessary.  this covers the case where preloadItems
     // arrives after the quotations request completes.
     $effect(() => {
-        if (preloadItems && preloadItems.length > 0 && quotations.length > 0 && !preloadProcessed) {
-            let cancelled = false;
-            (async () => {
-                const result = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
-                if (!cancelled) {
-                    expandedPreloadItems = result;
-                    preloadProcessed = true;
-                }
-            })();
-            return () => { cancelled = true; };
-        }
+        if (!preloadItems || preloadItems.length === 0 || quotations.length === 0 || preloadProcessed) return;
+        void runPreload();
     });
 
     // 准备初始数据
@@ -116,13 +128,13 @@
         tax_rate: purchaseOrder?.tax_rate ? parseFloat(purchaseOrder.tax_rate) : 0,
         shipping_cost: purchaseOrder?.shipping_cost ? parseFloat(purchaseOrder.shipping_cost) : 0,
         discount: purchaseOrder?.discount ? parseFloat(purchaseOrder.discount) : 0,
-        shipping_address: purchaseOrder?.shipping_address || purchaseOrderDefaults?.shipping_address || undefined,
-        contact_person: purchaseOrder?.contact_person || purchaseOrderDefaults?.contact_person || undefined,
-        contact_phone: purchaseOrder?.contact_phone || purchaseOrderDefaults?.contact_phone || undefined,
+        shipping_address: purchaseOrder ? purchaseOrder.shipping_address : purchaseOrderDefaults?.shipping_address || undefined,
+        contact_person: purchaseOrder ? purchaseOrder.contact_person : purchaseOrderDefaults?.contact_person || undefined,
+        contact_phone: purchaseOrder ? purchaseOrder.contact_phone : purchaseOrderDefaults?.contact_phone || undefined,
         payment_terms: purchaseOrder?.payment_terms || undefined,
         notes: purchaseOrder?.notes || undefined,
         internal_notes: purchaseOrder?.internal_notes || undefined,
-        items: buildInitialOrderItems(purchaseOrder?.items, expandedPreloadItems, preloadItems),
+        items: buildInitialOrderItems(purchaseOrder?.items, expandedPreloadItems),
     });
     
     // 处理提交
@@ -130,6 +142,20 @@
         onSubmit(data as unknown as PurchaseOrderCreateRequest);
     }
 </script>
+
+{#if preloadError}
+    <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <span>{preloadError}</span>
+        <button
+            type="button"
+            class="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+            onclick={() => void runPreload()}
+            disabled={preloadLoading}
+        >
+            {preloadLoading ? '重试中...' : '重试'}
+        </button>
+    </div>
+{/if}
 
 <OrderForm
     type="purchase"

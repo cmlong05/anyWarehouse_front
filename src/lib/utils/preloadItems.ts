@@ -7,7 +7,7 @@
 import type { OrderFormItem } from '$lib/composables/useOrderForm.svelte';
 import type { ItemVariant } from '$lib/types/variant';
 import { buildVariantAttributes } from '$lib/utils/variant';
-import { config } from '$lib/config';
+import { itemAPI } from '$lib/api';
 import { logger } from '$lib/logger';
 
 /**
@@ -34,15 +34,11 @@ export interface PreloadItem {
 
 async function fetchItemVariants(itemId: number): Promise<ItemVariant[]> {
     try {
-        const response = await fetch(`${config.API_BASE_URL}/product/item/${itemId}/variants/`);
-        if (response.ok) {
-            const data = await response.json();
-            return data.variants || [];
-        }
+        return await itemAPI.getVariants(itemId);
     } catch (err) {
         logger.error('获取变体失败', err);
+        throw err;
     }
-    return [];
 }
 
 const newRowId = () => `item_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;

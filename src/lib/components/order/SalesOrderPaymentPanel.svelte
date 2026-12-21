@@ -15,7 +15,7 @@
 
     interface Props {
         order: SalesOrder;
-        onOrderReload: () => Promise<void>;
+        onOrderReload: () => Promise<boolean>;
     }
 
     let { order, onOrderReload }: Props = $props();
@@ -158,10 +158,14 @@
                 sales_order: order.id,
                 amount,
             });
-            paymentSuccess = '已从未分配收款单中分摊到本订单。';
             selectedPaymentId = '';
             allocateAmount = null;
-            await Promise.all([onOrderReload(), loadAvailablePayments()]);
+            const [reloaded] = await Promise.all([onOrderReload(), loadAvailablePayments()]);
+            if (reloaded) {
+                paymentSuccess = '已从未分配收款单中分摊到本订单。';
+            } else {
+                paymentError = '分摊成功，但刷新订单信息失败，请重试。';
+            }
         } catch (error) {
             paymentError = error instanceof Error ? error.message : '分摊失败。';
         } finally {
@@ -192,9 +196,13 @@
         paymentSuccess = null;
         try {
             await salesPaymentAllocationAPI.delete(paymentToDelete.id);
-            paymentSuccess = '已从本订单移除该收款分摊，收款单本身保留。';
             paymentToDelete = null;
-            await Promise.all([onOrderReload(), loadAvailablePayments()]);
+            const [reloaded] = await Promise.all([onOrderReload(), loadAvailablePayments()]);
+            if (reloaded) {
+                paymentSuccess = '已从本订单移除该收款分摊，收款单本身保留。';
+            } else {
+                paymentError = '已移除分摊，但刷新订单信息失败，请重试。';
+            }
         } catch (e: unknown) {
             paymentError = e instanceof Error ? e.message : '删除收款记录失败。';
         } finally {
@@ -417,7 +425,11 @@
     }}
     onClose={() => (paymentModalOpen = false)}
     onSaved={async () => {
-        paymentSuccess = '收款单已添加；本订单按未收金额自动分摊，超出部分保留为预收款余额。';
-        await Promise.all([onOrderReload(), loadAvailablePayments()]);
+        const [reloaded] = await Promise.all([onOrderReload(), loadAvailablePayments()]);
+        if (reloaded) {
+            paymentSuccess = '收款单已添加；本订单按未收金额自动分摊，超出部分保留为预收款余额。';
+        } else {
+            paymentError = '收款单已添加，但刷新订单信息失败，请重试。';
+        }
     }}
 />

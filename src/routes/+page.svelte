@@ -14,32 +14,52 @@
     let isSearching = $state(false);
     let showResults = $state(false);
     let searchTimeout = $state<number | null>(null);
-    
+    let searchSeq = 0;
+
+    function clearSearch() {
+        if (searchTimeout) {
+            clearTimeout(searchTimeout);
+            searchTimeout = null;
+        }
+        searchSeq += 1;
+        searchQuery = '';
+        searchResults = [];
+        showResults = false;
+        isSearching = false;
+    }
+
     // 实时搜索（防抖300ms）
     function handleInput() {
         if (searchTimeout) {
             clearTimeout(searchTimeout);
+            searchTimeout = null;
         }
-        
+        const token = ++searchSeq;
+
         if (!searchQuery.trim()) {
             searchResults = [];
             showResults = false;
+            isSearching = false;
             return;
         }
-        
+        const query = searchQuery.trim();
+
         searchTimeout = window.setTimeout(async () => {
+            if (token !== searchSeq) return;
             isSearching = true;
             try {
                 const response = await apiClient.get<ItemSearchResponse>(
                     `/product/item/search/`,
-                    { q: searchQuery.trim() }
+                    { q: query }
                 );
+                if (token !== searchSeq) return;
                 searchResults = response.results;
                 showResults = true;
             } catch (error) {
+                if (token !== searchSeq) return;
                 logger.error('搜索错误:', error);
             } finally {
-                isSearching = false;
+                if (token === searchSeq) isSearching = false;
             }
         }, 300);
     }
@@ -66,6 +86,7 @@
 
     // 组件销毁时清理定时器，防止内存泄漏
     onDestroy(() => {
+        searchSeq += 1;
         if (searchTimeout) {
             clearTimeout(searchTimeout);
         }
@@ -96,7 +117,7 @@
                 {#if isSearching}
                     <span class="absolute right-4 text-blue-500 animate-spin">⟳</span>
                 {:else if searchQuery}
-                    <button class="absolute right-3 bg-transparent border-none text-gray-400 cursor-pointer text-base p-1 hover:text-red-600" onclick={() => { searchQuery = ''; searchResults = []; showResults = false; }}>✕</button>
+                    <button class="absolute right-3 bg-transparent border-none text-gray-400 cursor-pointer text-base p-1 hover:text-red-600" onclick={clearSearch}>✕</button>
                 {/if}
             </div>
             

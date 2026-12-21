@@ -4,7 +4,7 @@
 - `routes/item/[slug]/+page.svelte`
 -->
 <script lang="ts">
-    import { useBOMManager, type ComponentFormData } from '$lib/composables/useBOMManager.svelte';
+    import { useBOMManager, BOMRefreshError, type ComponentFormData } from '$lib/composables/useBOMManager.svelte';
     import { BOMTabs, ComponentList, BOMTreeView, TotalComponents, WhereUsed, AddComponentForm } from '$lib/components/bom';
     import { getErrorMessage } from '$lib/utils/errors';
     import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
@@ -35,6 +35,10 @@
             await bom.addComponent(childItemId, data);
             showAddForm = false;
         } catch (err) {
+            if (err instanceof BOMRefreshError) {
+                showAddForm = false;
+                return;
+            }
             await showAlert(getErrorMessage(err), { title: '添加组件失败', variant: 'error' });
         }
     }
@@ -44,6 +48,7 @@
         try {
             await bom.updateComponent(id, data);
         } catch (err) {
+            if (err instanceof BOMRefreshError) return;
             await showAlert(getErrorMessage(err), { title: '更新组件失败', variant: 'error' });
         }
     }
@@ -57,6 +62,7 @@
         try {
             await bom.deleteComponent(id);
         } catch (err) {
+            if (err instanceof BOMRefreshError) return;
             await showAlert(getErrorMessage(err), { title: '删除组件失败', variant: 'error' });
         }
     }
@@ -79,7 +85,17 @@
 
 <div class="pb-6">
     {#if bom.error}
-        <div class="bg-red-50 text-red-800 p-3 rounded mb-4">{bom.error}</div>
+        <div class="bg-red-50 text-red-800 p-3 rounded mb-4 flex items-center justify-between gap-3">
+            <span>{bom.error}</span>
+            <button
+                type="button"
+                class="px-3 py-1 text-sm bg-white border border-red-300 text-red-700 rounded hover:bg-red-100 disabled:opacity-50"
+                disabled={bom.loading}
+                onclick={() => void bom.loadData()}
+            >
+                {bom.loading ? '重试中...' : '重试'}
+            </button>
+        </div>
     {/if}
 
     <!-- 标签页 -->

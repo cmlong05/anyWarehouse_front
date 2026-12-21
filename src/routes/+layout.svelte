@@ -20,14 +20,15 @@
 		/^\/customer\/package\/[^/]+\/checklist\/?$/.test($page.url.pathname)
 	);
 	const username = $derived(data?.user?.username);
-	
+	const isAdmin = $derived(data?.user?.is_staff === true);
+
 	interface NavItem {
 		href: string;
 		label: string;
 		children?: { href: string; label: string }[];
 	}
-	
-	const navItems: NavItem[] = [
+
+	const navItems = $derived<NavItem[]>([
 		{ href: '/', label: 'Home' },
 		{
 			href: '/container/A',
@@ -69,17 +70,19 @@
 				{ href: '/customer/shipment/tracking-number', label: '快递单号' }
 			]
 		},
-		{
-			href: '/settings/pi',
-			label: '系统设置',
-			children: [
-				{ href: '/settings/aliexpress', label: '平台链接设置' },
-				{ href: '/settings/pi', label: 'PI 默认设置' },
-				{ href: '/settings/address', label: '采购收货地址' },
-				{ href: '/settings/warehouse', label: '仓储设置' }
-			]
-		}
-	];
+		...(isAdmin
+			? [{
+					href: '/settings/pi',
+					label: '系统设置',
+					children: [
+						{ href: '/settings/aliexpress', label: '平台链接设置' },
+						{ href: '/settings/pi', label: 'PI 默认设置' },
+						{ href: '/settings/address', label: '采购收货地址' },
+						{ href: '/settings/warehouse', label: '仓储设置' }
+					]
+				}]
+			: [])
+	]);
 	
 	// 移动端菜单状态
 	let mobileMenuOpen = $state(false);

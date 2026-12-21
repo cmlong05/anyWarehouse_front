@@ -44,6 +44,8 @@
     let recentOptions: TrackingOption[] = [];
     let searchTimer: ReturnType<typeof setTimeout> | null = null;
     let inputEl: HTMLInputElement | null = null;
+    let destroyed = false;
+    const listenerController = new AbortController();
 
     const stages: { value: TrackingLegStage; label: string }[] = [
         { value: 'first', label: '首段' },
@@ -91,6 +93,7 @@
     async function searchBackend(query: string) {
         try {
             const resp = await trackingNumberAPI.listRecent(10, query);
+            if (destroyed) return;
             const fetched = resp.results.map(toTrackingOption);
             trackingOptions = fetched;
             if (fetched.length === 0) {
@@ -101,6 +104,7 @@
                 trackingHintKind = 'none';
             }
         } catch (e) {
+            if (destroyed) return;
             trackingHint = getErrorMessage(e, '查询快递单号失败');
             trackingHintKind = 'warn';
         }
@@ -157,12 +161,15 @@
     onMount(async () => {
         try {
             const recent = await trackingNumberAPI.listRecent(10);
+            if (destroyed) return;
             recentOptions = recent.results.map(toTrackingOption);
             trackingOptions = recentOptions;
         } catch (e) {
+            if (destroyed) return;
             trackingHint = getErrorMessage(e, '加载最近快递单号失败');
             trackingHintKind = 'warn';
         }
+        if (destroyed) return;
 
         if (leg?.tracking_number) {
             let brief: { id: number; tracking_no: string; carrier_name?: string } | null =
@@ -174,9 +181,11 @@
                 try {
                     brief = await trackingNumberAPI.get(leg.tracking_number);
                 } catch (e) {
+                    if (destroyed) return;
                     trackingHint = getErrorMessage(e, '加载当前快递单号失败');
                     trackingHintKind = 'warn';
                 }
+                if (destroyed) return;
             }
 
             if (brief) {
@@ -190,17 +199,21 @@
         }
 
         await tick();
+        if (destroyed) return;
         inputEl = document.getElementById(TRACKING_INPUT_ID) as HTMLInputElement | null;
-        inputEl?.addEventListener('input', handleInput);
-        inputEl?.addEventListener('focus', handleFocus);
-        document.addEventListener('pointerdown', handlePointerDownOutside);
+        inputEl?.addEventListener('input', handleInput, { signal: listenerController.signal });
+        inputEl?.addEventListener('focus', handleFocus, { signal: listenerController.signal });
+        document.addEventListener('pointerdown', handlePointerDownOutside, { signal: listenerController.signal });
     });
 
     onDestroy(() => {
-        if (searchTimer) clearTimeout(searchTimer);
-        inputEl?.removeEventListener('input', handleInput);
-        inputEl?.removeEventListener('focus', handleFocus);
-        document.removeEventListener('pointerdown', handlePointerDownOutside);
+        destroyed = true;
+        listenerController.abort();
+        if (searchTimer) {
+            clearTimeout(searchTimer);
+            searchTimer = null;
+        }
+        inputEl = null;
     });
 
     function resolveTrackingNumberId(): number | null {

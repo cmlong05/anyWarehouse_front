@@ -196,7 +196,10 @@
             execute: async () => {
                 const resp = await shipmentAPI.syncItems(shipmentId);
                 if (resp.updated_items.length > 0) {
-                    await shipmentDetail.loadShipment(undefined, { silent: true });
+                    const refreshed = await shipmentDetail.loadShipment(undefined, { silent: true });
+                    if (!refreshed) {
+                        throw new Error(shipmentDetail.error || '刷新发货单失败，请重试');
+                    }
                 }
                 return {
                     message: resp.message,

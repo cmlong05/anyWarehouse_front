@@ -4,8 +4,7 @@
 - `lib/components/item/ItemVariantManager.svelte`
 -->
 <script lang="ts">
-    import { apiClient } from '$lib/api';
-    import { config } from '$lib/config';
+    import { apiClient, supplierAPI, quotationAPI } from '$lib/api';
     import { logger } from '$lib/logger';
     import type { ItemVariant } from '$lib/types/variant';
     import type { SupplierBrief, QuotationBrief, QuotationCreateRequest } from '$lib';
@@ -72,10 +71,7 @@
     // 加载供应商列表
     async function loadSuppliers() {
         try {
-            const response = await fetch(`${config.API_BASE_URL}/supplier/suppliers/brief/`);
-            if (response.ok) {
-                suppliers = await response.json();
-            }
+            suppliers = await supplierAPI.listBrief();
         } catch (err) {
             logger.error('加载供应商失败', err);
         }
@@ -84,27 +80,24 @@
     // 加载该供应商对这些变体的现有报价
     async function loadSupplierQuotations() {
         if (!selectedSupplierId) return;
-        
+
         loading = true;
         loadedQuotations = {};
-        
+
         try {
             for (const variant of variants) {
-                const response = await fetch(
-                    `${config.API_BASE_URL}/supplier/quotations/by_item/?item_id=${variant.variant_item}`
-                );
-                if (response.ok) {
-                    const data = await response.json();
+                try {
+                    const data = await quotationAPI.getByItem(variant.variant_item);
                     // 筛选出该供应商的报价
                     const supplierQuotations = (data.quotations || []).filter(
                         (q: QuotationBrief) => q.supplier === selectedSupplierId
                     );
                     loadedQuotations[variant.variant_item] = supplierQuotations;
-                    
+
                     // 初始化编辑数据
                     const preferred = supplierQuotations.find((q: QuotationBrief) => q.is_preferred);
                     const existing = preferred || supplierQuotations[0];
-                    
+
                     editData[variant.variant_item] = {
                         price: existing ? existing.price : '',
                         currency: existing ? existing.currency : 'CNY',
@@ -113,6 +106,8 @@
                         note: existing ? (existing.note || '') : '',
                         existingId: existing ? existing.id : undefined
                     };
+                } catch (err) {
+                    logger.error(`加载变体 ${variant.variant_item} 报价失败`, err);
                 }
             }
         } catch (err) {

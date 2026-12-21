@@ -17,7 +17,7 @@ import type {
     DisassemblyRequest,
     DisassemblyResult,
 } from '$lib/index';
-import type { ItemAttribute, ItemAttributeValue } from '$lib/types/variant';
+import type { ItemAttribute, ItemAttributeValue, ItemVariant } from '$lib/types/variant';
 import type { ItemFormData } from '$lib/schemas';
 
 export interface CategoryEmptyCheckResponse {
@@ -43,6 +43,12 @@ export class ItemAPI extends BaseAPI<Item, ItemFormData> {
     /** 搜索物品 */
     async search(query: string): Promise<{ query: string; count: number; results: Item[] }> {
         return this.client.get(`${this.basePath}search/`, { q: query });
+    }
+
+    /** 获取物品的变体列表 */
+    async getVariants(itemId: number): Promise<ItemVariant[]> {
+        const result = await this.client.get<{ variants?: ItemVariant[] }>(`/product/item/${itemId}/variants/`);
+        return result?.variants ?? [];
     }
 
     /** 检查分类是否为空（无物品、无子分类） */

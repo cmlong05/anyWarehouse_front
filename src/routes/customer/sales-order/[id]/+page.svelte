@@ -8,7 +8,7 @@
     import { page } from '$app/state';
     import { goto } from '$app/navigation';
     import { customerAPI, salesOrderAPI } from '$lib/api';
-    import type { CustomerAddress, SalesOrder, SalesOrderItem } from '$lib';
+    import type { CustomerAddress, SalesOrder } from '$lib';
     import { safeParseFloat, normalizeAddressValue, addressMatches } from '$lib/utils';
     import { getErrorMessage } from '$lib/utils/errors';
     import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
@@ -20,14 +20,12 @@
         OrderItemsTable,
         OrderSyncOptionsModal,
         OrderSyncResultModal,
-        ShipReceiveModal,
         SalesOrderPaymentPanel,
         SalesOrderShipmentsPanel,
     } from '$lib/components/order';
-    import { 
-        useOrderDetail, 
-        useShipModal, 
-        SALES_STATUS_MAP, 
+    import {
+        useOrderDetail,
+        SALES_STATUS_MAP,
         SALES_STATUS_TRANSITIONS
     } from '$lib/composables/useOrderDetail.svelte';
 
@@ -95,14 +93,6 @@
             showForceModal = false;
         }
     }
-
-    // 发货弹窗
-    const shipModal = useShipModal<SalesOrderItem>({
-        onShip: async (items, notes) => {
-            const order = await salesOrderAPI.ship(orderId, { items, notes });
-            orderDetail.order = order;
-        }
-    });
 
     let customerAddresses = $state<CustomerAddress[]>([]);
     let shippingAddressesLoading = $state(false);
@@ -260,26 +250,6 @@
         goto(`/customer/sales-order/add?customer_id=${order.customer}`);
     }
 
-    // 打开发货弹窗
-    function openShipModal() {
-        if (!orderDetail.order?.items) return;
-        shipModal.openModal(orderDetail.order.items);
-    }
-
-    // 初始化发货数量
-    $effect(() => {
-        const items = orderDetail.order?.items;
-        if (items) {
-            const newQuantities: Record<number, number> = {};
-            items.forEach(item => {
-                if ((item.quantity_pending || 0) > 0) {
-                    newQuantities[item.id] = 0;
-                }
-            });
-            shipModal.quantities = newQuantities;
-        }
-    });
-
     // 对齐：按行由发货单推进订单数量
     const TERMINAL_STATUSES = ['delivered', 'cancelled'];
     let isTerminal = $derived(TERMINAL_STATUSES.includes(orderDetail.order?.status ?? ''));
@@ -315,7 +285,10 @@
         try {
             const result = await salesOrderAPI.syncQuantities(orderId, { allowDecrease });
             if (result.updated_items.length > 0) {
-                await orderDetail.loadOrder({ silent: true });
+                const refreshed = await orderDetail.loadOrder({ silent: true });
+                if (!refreshed) {
+                    throw new Error(orderDetail.error || '刷新订单失败，请重试');
+                }
             }
             syncFeedback = {
                 type: 'success',
@@ -343,6 +316,12 @@
         reverseSyncLoading = { ...reverseSyncLoading, [itemId]: true };
         try {
             const result = await salesOrderAPI.syncQuantities(orderId, { itemId, allowDecrease: true });
+            // 重新加载完整订单，刷新 total_amount 等订单级汇总字段
+            // silent 模式：不触发整页 Loading，仅局部更新
+            const refreshed = await orderDetail.loadOrder({ silent: true });
+            if (!refreshed) {
+                throw new Error(orderDetail.error || '刷新订单失败，请重试');
+            }
             if (result.updated_items.length > 0) {
                 // 原地更新 item.quantity，确保 $derived.by 中的表格数据立即刷新
                 // （Svelte 5 的 $derived.by 可能无法追踪通过 getter 访问的 $state 变更）
@@ -353,9 +332,6 @@
                     }
                 }
             }
-            // 重新加载完整订单，刷新 total_amount 等订单级汇总字段
-            // silent 模式：不触发整页 Loading，仅局部更新
-            await orderDetail.loadOrder({ silent: true });
             syncFeedback = {
                 type: 'success',
                 title: '明细对齐完成',
@@ -387,7 +363,10 @@
         syncFeedback = null;
         try {
             const result = await salesOrderAPI.pruneZeroItems(orderId, [item.id]);
-            await orderDetail.loadOrder({ silent: true });
+            const refreshed = await orderDetail.loadOrder({ silent: true });
+            if (!refreshed) {
+                throw new Error(orderDetail.error || '刷新订单失败，请重试');
+            }
             syncFeedback = {
                 type: 'success',
                 title: '明细剔除完成',
@@ -716,21 +695,6 @@
         <!-- 订单明细 - 占据整行 -->
     {/if}
 </div>
-
-<!-- 发货弹窗 -->
-<ShipReceiveModal
-    show={shipModal.showModal}
-    title="订单发货"
-    items={orderDetail.order?.items || []}
-    quantities={shipModal.quantities}
-    notes={shipModal.notes}
-    updating={shipModal.updating}
-    error={shipModal.error}
-    type="ship"
-    onClose={shipModal.closeModal}
-    onConfirm={shipModal.confirmShip}
-    onNotesChange={(v) => shipModal.notes = v}
-/>
 
 <!-- 强制交付二次确认弹窗 -->
 <ConfirmModal

@@ -132,41 +132,51 @@
         }
     }
 
+    let recordsLoadSeq = 0;
+
     async function loadRecords() {
+        const seq = ++recordsLoadSeq;
         loading = true;
         error = '';
+        const pageSnapshot = page;
+        const filtersSnapshot = {
+            partnerIds: [...partnerFilter],
+            search: searchFilter.trim(),
+            paymentMethod: paymentMethodFilter.trim(),
+            dateFrom: dateFromFilter,
+            dateTo: dateToFilter,
+            onlyUnallocated: onlyUnallocatedFilter
+        };
         try {
             const query = buildPaymentRecordQuery(
                 mode,
-                {
-                    partnerIds: partnerFilter,
-                    search: searchFilter.trim(),
-                    paymentMethod: paymentMethodFilter.trim(),
-                    dateFrom: dateFromFilter,
-                    dateTo: dateToFilter,
-                    onlyUnallocated: onlyUnallocatedFilter
-                },
-                { page, pageSize }
+                filtersSnapshot,
+                { page: pageSnapshot, pageSize }
             );
             const result =
                 mode === 'receivable'
                     ? await salesPaymentAPI.listForManagement(query)
                     : await purchasePaymentAPI.listForManagement(query);
+            if (seq !== recordsLoadSeq) return;
             records = result.results;
             totalCount = result.count;
             totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-            if (page > totalPages) {
+            if (pageSnapshot > totalPages) {
                 page = totalPages;
                 await loadRecords();
             }
         } catch (loadError) {
+            if (seq !== recordsLoadSeq) return;
+            records = [];
+            totalCount = 0;
+            totalPages = 1;
+            page = 1;
             error =
                 loadError instanceof Error
                     ? loadError.message
                     : `${copy.noun}记录加载失败`;
-            records = [];
         } finally {
-            loading = false;
+            if (seq === recordsLoadSeq) loading = false;
         }
     }
 

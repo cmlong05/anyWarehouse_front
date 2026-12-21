@@ -22,6 +22,7 @@
     import { buildInitialOrderItems } from '$lib/utils/orderFormData';
     import { customerAPI, customerAddressAPI } from '$lib/api';
     import { logger } from '$lib/logger';
+    import { getErrorMessage } from '$lib/utils/errors';
     import { formatStockLabel } from '$lib/utils/orderInventory';
     import { onMount } from 'svelte';
     
@@ -58,27 +59,25 @@
     let expandedPreloadItems = $state<OrderFormItem[] | undefined>(undefined);
     // 标记是否已经处理过预加载数据（防止重复处理）
     let preloadProcessed = $state(false);
-    
+    let preloadError = $state('');
+    let preloadLoading = $state(false);
+    let preloadProcessing = false;
+
     // 获取货币符号
-    
+
     // 转换为Svelecte选项格式
     const quotationOptions = $derived(quotations.map(q => ({
         value: q.id,
         label: `${q.item_sku || '-'} - ${q.item_name || '-'} (${getCurrencySymbol(q.currency)}${q.price}) · ${formatStockLabel(q.item_total_storage ?? null)}`,
         quotation: q
     })));
-    
+
     // 加载客户报价
     async function loadQuotations() {
         loadingQuotations = true;
         try {
             const result = await customerAPI.getQuotations(customerId);
             quotations = result.quotations || [];
-            
-            // 如果有预加载数据，处理变体展开
-            if (preloadItems && preloadItems.length > 0) {
-                expandedPreloadItems = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
-            }
         } catch (err) {
             logger.error('加载报价失败', err);
         } finally {
@@ -115,20 +114,28 @@
         loadShippingAddresses();
     });
     
+    async function runPreload() {
+        if (!preloadItems || preloadItems.length === 0 || quotations.length === 0 || preloadProcessed || preloadProcessing) return;
+        preloadProcessing = true;
+        preloadLoading = true;
+        preloadError = '';
+        try {
+            expandedPreloadItems = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
+            preloadProcessed = true;
+        } catch (err) {
+            logger.error('处理预加载物品失败', err);
+            preloadError = getErrorMessage(err, '处理预加载物品失败，请重试');
+        } finally {
+            preloadProcessing = false;
+            preloadLoading = false;
+        }
+    }
+
     // whenever quotations or preloadItems update we need to expand
     // the latter if necessary
     $effect(() => {
-        if (preloadItems && preloadItems.length > 0 && quotations.length > 0 && !preloadProcessed) {
-            let cancelled = false;
-            (async () => {
-                const result = await processPreloadItems(preloadItems, quotations, preloadQuotationPrices);
-                if (!cancelled) {
-                    expandedPreloadItems = result;
-                    preloadProcessed = true;
-                }
-            })();
-            return () => { cancelled = true; };
-        }
+        if (!preloadItems || preloadItems.length === 0 || quotations.length === 0 || preloadProcessed) return;
+        void runPreload();
     });
     
     // 准备初始数据 - 优先从 salesOrder 读取，否则从 expandedPreloadItems 读取
@@ -148,16 +155,8 @@
         payment_terms: salesOrder?.payment_terms || undefined,
         notes: salesOrder?.notes || undefined,
         internal_notes: salesOrder?.internal_notes || undefined,
-        items: buildInitialOrderItems(salesOrder?.items, expandedPreloadItems, preloadItems) || [],
+        items: buildInitialOrderItems(salesOrder?.items, expandedPreloadItems) || [],
     });
-
-    const hasInitialShippingSnapshot = $derived(
-        Boolean(
-            salesOrder?.shipping_address ||
-            salesOrder?.contact_person ||
-            salesOrder?.contact_phone
-        )
-    );
 
     // 尝试将订单的地址快照匹配到客户地址列表中的某一条
     function findMatchingAddressId(addresses: CustomerAddress[]): number | null {
@@ -177,7 +176,7 @@
     }
 
     const initialShippingAddressId = $derived(
-        hasInitialShippingSnapshot
+        salesOrder
             ? findMatchingAddressId(shippingAddresses)
             : getDefaultShippingAddressId(shippingAddresses)
     );
@@ -187,6 +186,20 @@
         onSubmit(data as unknown as SalesOrderCreateRequest);
     }
 </script>
+
+    {#if preloadError}
+        <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{preloadError}</span>
+            <button
+                type="button"
+                class="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                onclick={() => void runPreload()}
+                disabled={preloadLoading}
+            >
+                {preloadLoading ? '重试中...' : '重试'}
+            </button>
+        </div>
+    {/if}
 
     <OrderForm
         type="sales"

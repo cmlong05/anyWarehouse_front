@@ -26,7 +26,6 @@ import type {
     SalesPaymentCreateRequest,
     SalesPaymentAllocation,
     SalesPaymentAllocationCreateRequest,
-    ShipOrderRequest,
     SalesOrderPriority,
 } from '$lib/index';
 import type { PaginatedResponse, QueryParams } from './base';
@@ -169,11 +168,6 @@ export class SalesOrderAPI extends BaseOrderAPI<
         page_size?: number;
     }): Promise<PaginatedResponse<SalesOrderBrief>> {
         return this.client.get<PaginatedResponse<SalesOrderBrief>>(this.basePath, this.buildQueryParams(params as QueryParams));
-    }
-
-    /** 订单发货 */
-    async ship(orderId: number, data: ShipOrderRequest): Promise<SalesOrder> {
-        return this.client.post<SalesOrder>(`${this.basePath}${orderId}/ship/`, data);
     }
 
     /** 根据现有履约和物流数据重新计算订单状态 */

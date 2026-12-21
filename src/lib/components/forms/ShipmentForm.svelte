@@ -37,6 +37,32 @@
         {#if form.error}
             <Alert error={{ message: form.error }} onDismiss={() => form.error = ''} />
         {/if}
+        {#if form.initialLoadFailed}
+            <div class="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <span>发货单加载失败，请重试后再编辑。</span>
+                <button
+                    type="button"
+                    class="shrink-0 rounded border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    onclick={() => void form.retryInit()}
+                    disabled={form.loading}
+                >
+                    重试
+                </button>
+            </div>
+        {/if}
+        {#if form.ordersLoadFailed}
+            <div class="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <span>可发货订单列表加载失败。</span>
+                <button
+                    type="button"
+                    class="shrink-0 rounded border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    onclick={() => void form.retryLoadOrders()}
+                    disabled={form.ordersLoading}
+                >
+                    {form.ordersLoading ? '加载中...' : '重试加载订单'}
+                </button>
+            </div>
+        {/if}
         {#if form.success}
             <Alert error={{ message: form.success }} variant="info" onDismiss={() => form.success = ''} />
         {/if}
@@ -127,7 +153,7 @@
             <button 
                 type="submit" 
                 class="px-4 py-2 rounded-md text-sm font-medium cursor-pointer transition-all duration-150 bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-70 disabled:cursor-not-allowed"
-                disabled={form.saving}
+                disabled={form.saving || !form.canSubmit}
             >
                 {form.saving ? '保存中...' : (form.mode === 'create' ? '创建发货单' : '保存修改')}
             </button>

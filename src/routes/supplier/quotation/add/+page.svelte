@@ -50,7 +50,6 @@
 
     const form = useQuotationLineForm({
         getCurrency: () => supplierCurrency,
-        apiBaseUrl: config.API_BASE_URL,
         onInlineError: (msg) => {
             error = msg;
             setTimeout(() => { error = ''; }, 3000);
@@ -186,6 +185,18 @@
             {/if}
             {#if success}
                 <Alert error={success} variant="info" />
+            {/if}
+            {#if form.variantLoadError}
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <span>{form.variantLoadError}</span>
+                    <button
+                        type="button"
+                        class="px-3 py-1 bg-white border border-red-300 rounded hover:bg-red-100 shrink-0"
+                        onclick={() => void form.retryVariantLoad()}
+                    >
+                        重试
+                    </button>
+                </div>
             {/if}
             
             <!-- 供应商选择卡片 -->
