@@ -55,6 +55,8 @@
     let deletePackageNo = $state('');
     let showDeleteModal = $state(false);
     let deleting = $state(false);
+    let sealConfirm = $state(false);
+    let sealWarning = $state('');
 
     onMount(() => {
         loadCustomers();
@@ -213,6 +215,8 @@
         e.stopPropagation();
         deleteId = pkg.id;
         deletePackageNo = pkg.package_no;
+        sealConfirm = false;
+        sealWarning = '';
         showDeleteModal = true;
     }
 
@@ -220,22 +224,32 @@
         showDeleteModal = false;
         deleteId = null;
         deletePackageNo = '';
+        sealConfirm = false;
+        sealWarning = '';
     }
 
     async function executeDelete() {
         if (deleteId === null) return;
-        
+
         try {
             deleting = true;
-            await packageAPI.delete(deleteId);
+            await packageAPI.delete(deleteId, sealConfirm);
             showDeleteModal = false;
             deleteId = null;
             deletePackageNo = '';
+            sealConfirm = false;
+            sealWarning = '';
             // 刷新列表
             await loadPackages();
         } catch (err) {
-            error = getErrorMessage(err, '删除失败');
-            logger.error('Delete error:', err);
+            const message = getErrorMessage(err, '删除失败');
+            if (message.includes('二次确认')) {
+                sealWarning = message;
+                sealConfirm = true;
+            } else {
+                error = message;
+                logger.error('Delete error:', err);
+            }
         } finally {
             deleting = false;
         }
@@ -433,6 +447,9 @@
 >
         <div class="px-6 py-5">
             <p class="py-2 text-gray-600">确定要删除包裹 "{deletePackageNo}" 吗？此操作不可撤销。</p>
+            {#if sealWarning}
+                <p class="text-sm text-red-600 mt-2">{sealWarning}</p>
+            {/if}
             <p class="text-xs text-gray-400 mt-2">按 Y 确认，ESC 或 N 取消</p>
         </div>
 
@@ -448,7 +465,7 @@
                     class="inline-flex h-9 items-center rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                     onclick={executeDelete}
                     disabled={deleting}
-                >{deleting ? '删除中...' : '确认删除 (Y)'}</button>
+                >{deleting ? '删除中...' : (sealWarning ? '仍要删除（清除记录）' : '确认删除 (Y)')}</button>
             </div>
     {/snippet}
 </BaseModal>

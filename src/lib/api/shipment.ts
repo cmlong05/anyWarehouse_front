@@ -165,6 +165,12 @@ export class PackageAPI extends BaseAPI<Package, PackageCreateRequest, PackageUp
         super('/customer/packages/');
     }
 
+    /** 删除包裹；存在封箱事件时需传入 confirmSealEvents=true 二次确认 */
+    async delete(id: number, confirmSealEvents = false): Promise<void> {
+        const suffix = confirmSealEvents ? '?confirm=1' : '';
+        return this.client.deleteNoContent(`${this.basePath}${id}/${suffix}`);
+    }
+
     /** 按发货单查询包裹 */
     async getByShipment(shipmentId: number): Promise<PackageBrief[]> {
         return this.client.get<PackageBrief[]>(`${this.basePath}by_shipment/`, { shipment_id: shipmentId.toString() });
@@ -198,6 +204,7 @@ export class PackageAPI extends BaseAPI<Package, PackageCreateRequest, PackageUp
         search?: string;
         shipment_id?: number;
         customer_id?: number;
+        created_after?: string;
         page?: number;
         page_size?: number;
         ordering?: string;
@@ -206,6 +213,7 @@ export class PackageAPI extends BaseAPI<Package, PackageCreateRequest, PackageUp
         if (params?.search) queryParams.search = params.search;
         if (params?.shipment_id) queryParams.shipment_id = params.shipment_id.toString();
         if (params?.customer_id) queryParams.customer_id = params.customer_id.toString();
+        if (params?.created_after) queryParams.created_after = params.created_after;
         if (params?.page) queryParams.page = params.page.toString();
         if (params?.page_size) queryParams.page_size = params.page_size.toString();
         if (params?.ordering) queryParams.ordering = params.ordering;

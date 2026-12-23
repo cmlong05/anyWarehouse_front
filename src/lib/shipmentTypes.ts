@@ -380,6 +380,10 @@ export interface Package {
     current_leg_no?: number;
     current_leg?: PackageTrackingLeg | null;
     final_tracking_number_detail?: TrackingNumberBrief | null;
+    /** 最后一段的快递单号（列表接口返回） */
+    final_tracking_no?: string | null;
+    /** 最后一段的承运商（列表接口返回） */
+    final_carrier_name?: string | null;
     tracking_legs?: PackageTrackingLeg[];
     created_at: string;
     updated_at: string;

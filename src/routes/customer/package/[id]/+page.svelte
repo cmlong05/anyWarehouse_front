@@ -21,6 +21,8 @@
     let error = $state('');
     let showDeleteModal = $state(false);
     let deleting = $state(false);
+    let sealConfirm = $state(false);
+    let sealWarning = $state('');
     let showLegForm = $state(false);
     let showCreateLegForm = $state(false);
     let editingLeg = $state<PackageTrackingLeg | null>(null);
@@ -105,22 +107,33 @@
     }
 
     function confirmDelete() {
+        sealConfirm = false;
+        sealWarning = '';
         showDeleteModal = true;
     }
 
     function cancelDelete() {
         showDeleteModal = false;
+        sealConfirm = false;
+        sealWarning = '';
     }
 
     async function executeDelete() {
         if (!pkg) return;
-        
+
         try {
             deleting = true;
-            await packageAPI.delete(pkg.id);
+            await packageAPI.delete(pkg.id, sealConfirm);
             goto('/customer/package');
         } catch (err) {
-            error = getErrorMessage(err, '删除失败');
+            const message = getErrorMessage(err, '删除失败');
+            if (message.includes('二次确认')) {
+                sealWarning = message;
+                sealConfirm = true;
+                deleting = false;
+                return;
+            }
+            error = message;
             deleting = false;
             showDeleteModal = false;
         }
@@ -782,6 +795,9 @@
 >
         <div class="px-6 py-5">
             <p class="py-2 text-gray-600">确定要删除包裹 "{pkg?.package_no}" 吗？此操作不可撤销。</p>
+            {#if sealWarning}
+                <p class="text-sm text-red-600 mt-2">{sealWarning}</p>
+            {/if}
             <p class="text-xs text-gray-400 mt-2">按 Y 确认，ESC 或 N 取消</p>
         </div>
 
@@ -789,7 +805,7 @@
             <div class="flex justify-end gap-3 px-6 py-4">
                 <button class="btn btn-ghost" onclick={cancelDelete}>取消 (N)</button>
                 <button class="btn btn-error" onclick={executeDelete} disabled={deleting}>
-                    {deleting ? '删除中...' : '确认删除 (Y)'}
+                    {deleting ? '删除中...' : (sealWarning ? '仍要删除（清除记录）' : '确认删除 (Y)')}
                 </button>
             </div>
     {/snippet}

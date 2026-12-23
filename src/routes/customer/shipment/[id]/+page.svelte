@@ -935,9 +935,13 @@
     packages={shipmentDetail.availablePackages}
     selectedId={shipmentDetail.selectedPackageId}
     linking={shipmentDetail.linkingPackage}
+    showAllCustomerPackages={shipmentDetail.showAllCustomerPackages}
+    showAllCustomersRecent={shipmentDetail.showAllCustomersRecent}
     onClose={() => { shipmentDetail.showLinkPackageModal = false; shipmentDetail.selectedPackageId = null; }}
     onLink={shipmentDetail.linkPackage}
     onSelect={(id) => shipmentDetail.selectedPackageId = id}
+    onToggleAllCustomerPackages={() => shipmentDetail.setAvailablePackageFilter({ showAllCustomerPackages: !shipmentDetail.showAllCustomerPackages })}
+    onToggleAllCustomersRecent={() => shipmentDetail.setAvailablePackageFilter({ showAllCustomersRecent: !shipmentDetail.showAllCustomersRecent })}
 />
 
 <ShipmentSyncOptionsModal

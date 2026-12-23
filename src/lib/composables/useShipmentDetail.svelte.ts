@@ -55,6 +55,8 @@ export function useShipmentDetail(shipmentId: () => number) {
     let availablePackages = $state<Package[]>([]);
     let linkingPackage = $state(false);
     let selectedPackageId = $state<number | null>(null);
+    let showAllCustomerPackages = $state(false);
+    let showAllCustomersRecent = $state(false);
 
     async function loadShipment(id?: number, options?: { silent?: boolean }): Promise<boolean> {
         const targetId = id || shipmentId();
@@ -147,15 +149,42 @@ export function useShipmentDetail(shipmentId: () => number) {
         goto(`/customer/package/${packageId}`);
     }
 
+    let availablePackagesLoadSeq = 0;
+
     // 加载可用的包裹
     async function loadAvailablePackages() {
+        const seq = ++availablePackagesLoadSeq;
         try {
-            const response = await packageAPI.getList({ page_size: 100 });
+            const params: { page_size: number; customer_id?: number; created_after?: string } = { page_size: 100 };
+            const customerId = shipment?.order_detail?.customer_id;
+            if (!showAllCustomersRecent && customerId) {
+                params.customer_id = customerId;
+            }
+            if (!showAllCustomerPackages) {
+                params.created_after = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+            }
+            const response = await packageAPI.getList(params);
+            if (seq !== availablePackagesLoadSeq) return;
             const linkedIds = new Set(shipment?.packages?.map(p => p.id) || []);
             availablePackages = response.results.filter(p => !linkedIds.has(p.id));
         } catch (err) {
+            if (seq !== availablePackagesLoadSeq) return;
             error = getErrorMessage(err, '加载可用包裹失败');
         }
+    }
+
+    // 更新可用包裹筛选条件并重新加载
+    async function setAvailablePackageFilter(options: {
+        showAllCustomerPackages?: boolean;
+        showAllCustomersRecent?: boolean;
+    }) {
+        if (options.showAllCustomerPackages !== undefined) {
+            showAllCustomerPackages = options.showAllCustomerPackages;
+        }
+        if (options.showAllCustomersRecent !== undefined) {
+            showAllCustomersRecent = options.showAllCustomersRecent;
+        }
+        await loadAvailablePackages();
     }
 
     // 关联已有包裹
@@ -182,6 +211,8 @@ export function useShipmentDetail(shipmentId: () => number) {
     // 打开关联包裹弹窗
     function openLinkPackageModal() {
         selectedPackageId = null;
+        showAllCustomerPackages = false;
+        showAllCustomersRecent = false;
         showLinkPackageModal = true;
         loadAvailablePackages();
     }
@@ -208,7 +239,11 @@ export function useShipmentDetail(shipmentId: () => number) {
         get linkingPackage() { return linkingPackage; },
         get selectedPackageId() { return selectedPackageId; },
         set selectedPackageId(value) { selectedPackageId = value; },
-        
+        get showAllCustomerPackages() { return showAllCustomerPackages; },
+        set showAllCustomerPackages(value) { showAllCustomerPackages = value; },
+        get showAllCustomersRecent() { return showAllCustomersRecent; },
+        set showAllCustomersRecent(value) { showAllCustomersRecent = value; },
+
         // 方法
         loadShipment,
         updateShipmentItem,
@@ -221,5 +256,6 @@ export function useShipmentDetail(shipmentId: () => number) {
         linkPackage,
         openNewPackageModal,
         openLinkPackageModal,
+        setAvailablePackageFilter,
     };
 }

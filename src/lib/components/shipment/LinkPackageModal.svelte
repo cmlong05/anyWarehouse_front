@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
     import type { Package } from '$lib/shipmentTypes';
-    import { hasChangedFields } from '$lib/utils';
+    import { hasChangedFields, formatDateOnly } from '$lib/utils';
     import { BaseModal } from '$lib/components/modal';
 
     interface Props {
@@ -14,12 +14,28 @@
         packages: Package[];
         selectedId: number | null;
         linking: boolean;
+        showAllCustomerPackages: boolean;
+        showAllCustomersRecent: boolean;
         onClose: () => void;
         onLink: () => Promise<boolean> | boolean;
         onSelect: (id: number) => void;
+        onToggleAllCustomerPackages: () => void;
+        onToggleAllCustomersRecent: () => void;
     }
 
-    let { show, packages, selectedId, linking, onClose, onLink, onSelect }: Props = $props();
+    let {
+        show,
+        packages,
+        selectedId,
+        linking,
+        showAllCustomerPackages,
+        showAllCustomersRecent,
+        onClose,
+        onLink,
+        onSelect,
+        onToggleAllCustomerPackages,
+        onToggleAllCustomersRecent
+    }: Props = $props();
     let initialSelectedId = $state<number | null>(null);
     let hasCapturedSnapshot = $state(false);
     let hasLinkResult = $state(false);
@@ -65,14 +81,34 @@
     {onClose}
 >
             <div class="p-6">
+            <div class="flex flex-col gap-3 mb-4 sm:flex-row sm:gap-8">
+                <label class="flex items-center gap-2 cursor-pointer font-normal text-sm text-gray-700">
+                    <input
+                        type="checkbox"
+                        class="w-5 h-5"
+                        checked={showAllCustomerPackages}
+                        onchange={onToggleAllCustomerPackages}
+                    />
+                    <span>显示该客户所有包裹</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer font-normal text-sm text-gray-700">
+                    <input
+                        type="checkbox"
+                        class="w-5 h-5"
+                        checked={showAllCustomersRecent}
+                        onchange={onToggleAllCustomersRecent}
+                    />
+                    <span>显示所有客户近7天包裹</span>
+                </label>
+            </div>
             {#if packages.length === 0}
                 <div class="text-center py-8 text-gray-500">
                     <p>没有可关联的包裹</p>
-                    <p class="text-sm mt-2">所有包裹都已关联到发货单</p>
+                    <p class="text-sm mt-2">当前仅显示该客户近7天的包裹，可勾选上方选项查看更多</p>
                 </div>
             {:else}
                 <p class="text-sm text-gray-500 mb-4">选择要关联到当前发货单的包裹：</p>
-                <div class="space-y-2 max-h-96 overflow-y-auto">
+                <div class="space-y-2">
                     {#each packages as pkg}
                         <label class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-gray-50"
                                class:bg-blue-50={selectedId === pkg.id}
@@ -85,10 +121,13 @@
                                 onchange={() => onSelect(pkg.id)}
                             />
                             <div class="flex-1">
-                                <div class="font-medium">{pkg.package_no}</div>
+                                <div class="flex justify-between items-baseline gap-2">
+                                    <span class="font-medium">{pkg.package_no}</span>
+                                    <span class="text-xs text-gray-400 whitespace-nowrap">{formatDateOnly(pkg.created_at)}</span>
+                                </div>
                                 <div class="text-sm text-gray-500">
-                                    {#if pkg.final_tracking_number_detail}
-                                        {pkg.final_tracking_number_detail.carrier_name} - {pkg.final_tracking_number_detail.tracking_no}
+                                    {#if pkg.final_tracking_no}
+                                        {pkg.final_carrier_name ? pkg.final_carrier_name + ' - ' : ''}{pkg.final_tracking_no}
                                     {:else}
                                         未关联快递单号
                                     {/if}
