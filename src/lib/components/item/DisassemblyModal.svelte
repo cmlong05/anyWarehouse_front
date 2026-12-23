@@ -177,7 +177,7 @@
                         <div class="flex gap-4 items-end">
                             <div class="w-36">
                                 <label class="block text-xs font-medium text-gray-500 mb-1" for="dis-qty">拆分数量</label>
-                                <NumberStepper id="dis-qty" value={refreshQuantity} min={1} decimalPlaces={0} onchange={onQuantityChange} />
+                                <NumberStepper id="dis-qty" class="stepper-fluid" value={refreshQuantity} min={1} decimalPlaces={0} onchange={onQuantityChange} />
                             </div>
                             <div class="flex-1">
                                 <span class="block text-xs font-medium text-gray-500 mb-1">来源容器</span>

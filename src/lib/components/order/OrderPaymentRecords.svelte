@@ -363,7 +363,7 @@
               />
               <button
                 type="button"
-                class="inline-flex h-[45px] shrink-0 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                class="inline-flex h-[40px] shrink-0 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                 onclick={fillMaxAllocatable}
                 disabled={maxAllocatableAmount <= 0 || allocating}
                 title="取付款单未分配余额与订单剩余未付金额的较小值"
@@ -374,7 +374,7 @@
           </FormField>
           <button
             type="button"
-            class="inline-flex h-[45px] items-center justify-center self-end rounded-lg bg-amber-600 px-4 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex h-[40px] items-center justify-center self-end rounded-lg bg-amber-600 px-4 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
             onclick={allocateExisting}
             disabled={allocating}
           >

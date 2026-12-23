@@ -608,6 +608,7 @@
                     decimalPlaces={2}
                     placeholder="支持负数退款"
                     size="form"
+                    class="stepper-fluid"
                     onchange={(value) => {
                         amountError = '';
                         allocationError = '';
@@ -720,7 +721,7 @@
             {:else}
                 <div class="space-y-2">
                     {#each rows as row (row.key)}
-                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_170px_auto] sm:items-end">
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_200px_auto] sm:items-end">
                             <FormSelect
                                 label={copy.orderLabel}
                                 name={`allocation-order-${row.key}`}
@@ -743,6 +744,7 @@
                                     decimalPlaces={2}
                                     placeholder="0.00"
                                     size="form"
+                                    class="stepper-fluid"
                                 />
                             </FormField>
                             <button

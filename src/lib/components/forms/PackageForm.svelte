@@ -415,6 +415,7 @@
                     <label for="tare_weight" class="block text-sm text-gray-600 mb-1">箱体自重(kg)</label>
                     <NumberStepper
                         id="tare_weight"
+                        class="stepper-fluid"
                         value={tare_weight ?? undefined}
                         min={0}
                         step={0.01}
@@ -426,6 +427,7 @@
                     <label for="weight_adjustment" class="block text-sm text-gray-600 mb-1">重量调整(kg)</label>
                     <NumberStepper
                         id="weight_adjustment"
+                        class="stepper-fluid"
                         value={weight_adjustment ?? undefined}
                         step={0.01}
                         decimalPlaces={2}
@@ -437,6 +439,7 @@
                     <label for="estimated_shipping_cost" class="block text-sm text-gray-600 mb-1">预估运费(¥)</label>
                     <NumberStepper
                         id="estimated_shipping_cost"
+                        class="stepper-fluid"
                         value={estimated_shipping_cost ?? undefined}
                         min={0}
                         step={0.01}
@@ -448,6 +451,7 @@
                     <label for="length" class="block text-sm text-gray-600 mb-1">长(cm)</label>
                     <NumberStepper
                         id="length"
+                        class="stepper-fluid"
                         value={length ?? undefined}
                         min={0}
                         step={0.1}
@@ -459,6 +463,7 @@
                     <label for="width" class="block text-sm text-gray-600 mb-1">宽(cm)</label>
                     <NumberStepper
                         id="width"
+                        class="stepper-fluid"
                         value={width ?? undefined}
                         min={0}
                         step={0.1}
@@ -470,6 +475,7 @@
                     <label for="height" class="block text-sm text-gray-600 mb-1">高(cm)</label>
                     <NumberStepper
                         id="height"
+                        class="stepper-fluid"
                         value={height ?? undefined}
                         min={0}
                         step={0.1}

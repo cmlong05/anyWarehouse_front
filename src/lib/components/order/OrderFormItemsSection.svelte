@@ -301,6 +301,7 @@
             <div class="w-28 space-y-1.5">
                 <label for="item-quantity" class="text-sm font-medium text-gray-700">数量</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     value={currentItemQuantity}
                     min={quantityMin}
                     step={quantityStep}
@@ -317,6 +318,7 @@
             <div class="w-32 space-y-1.5">
                 <label for="item-price" class="text-sm font-medium text-gray-700">单价</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     value={currentItemUnitPrice}
                     min={0}
                     step={0.01}

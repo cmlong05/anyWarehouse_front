@@ -178,7 +178,8 @@ body {
     align-items: center;
     justify-content: center;
     width: 28px;
-    height: 32px;
+    /* 38px + .number-stepper 上下 1px 边框 = 40px，与 --control-height 一致 */
+    height: 38px;
     padding: 0;
     border: none;
     border-radius: 0;
@@ -218,7 +219,8 @@ body {
 
   .stepper-input {
     width: 60px;
-    height: 32px;
+    /* 38px + .number-stepper 上下 1px 边框 = 40px，与 --control-height 一致 */
+    height: 38px;
     border: none;
     padding: 0 0.5rem;
     font-size: var(--font-size-sm);
@@ -252,15 +254,20 @@ body {
     font-size: var(--font-size-xs);
   }
 
-  /* 匹配同排 py-2 + text-sm 输入框在 20px 根字号下的 47px 总高度 */
-  .stepper-form .stepper-btn,
-  .stepper-form .stepper-input {
-    height: 45px;
-  }
-
   /* 加宽输入框：约容纳 12 个字符 */
   .stepper-wide .stepper-input {
     width: calc(12ch + 1rem);
+  }
+
+  /* 撑满父容器：根容器宽 100%，输入区占据剩余空间 */
+  .stepper-fluid {
+    width: 100%;
+  }
+
+  .stepper-fluid .stepper-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 
   .stepper-lg .stepper-btn {

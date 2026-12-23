@@ -176,6 +176,7 @@
                             <div>
                                 <label for="minQuantity" class="block text-sm font-medium text-gray-700">最小订购量</label>
                                 <NumberStepper
+                                    class="stepper-fluid"
                                     value={formData.min_quantity ?? 1}
                                     min={1}
                                     onchange={(v) => formData.min_quantity = v ?? 1}
@@ -184,6 +185,7 @@
                             <div>
                                 <label for="leadTime" class="block text-sm font-medium text-gray-700">交货周期（天）</label>
                                 <NumberStepper
+                                    class="stepper-fluid"
                                     value={formData.lead_time_days ?? undefined}
                                     min={0}
                                     placeholder="选填"

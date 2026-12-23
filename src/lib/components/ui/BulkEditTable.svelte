@@ -159,7 +159,7 @@
                             <tr class="bg-gray-50 border-b border-gray-200">
                                 <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 whitespace-nowrap">SKU</th>
                                 {#each editableFields as field}
-                                    <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 whitespace-nowrap min-w-28">
+                                    <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 whitespace-nowrap {field.type === 'number' ? 'min-w-40' : 'min-w-28'}">
                                         {field.label}
                                     </th>
                                 {/each}
@@ -181,6 +181,7 @@
                                         >
                                             {#if field.type === 'number'}
                                                 <NumberStepper
+                                                    class="stepper-fluid"
                                                     value={(() => {
                                                         const key = String(item.id);
                                                         const v = (editingData[key] && field.key in editingData[key])
@@ -190,7 +191,6 @@
                                                     })()}
                                                     decimalPlaces={field.decimalPlaces ?? 2}
                                                     step={1}
-                                                    size="sm"
                                                     onchange={(v) => commitNumberCell(item.id, field.key, v)}
                                                 />
                                             {:else if field.type === 'currency'}
@@ -221,7 +221,7 @@
                                                         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                                                         if (e.key === 'Escape') { editingCell = null; }
                                                     }}
-                                                    class="w-full px-2 py-1 border border-blue-400 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                                    class="w-full px-2 py-2 border border-blue-400 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
                                                     autofocus
                                                 />
                                             {:else}

@@ -83,6 +83,7 @@
                 <label for="comp-quantity" class="block mb-2 font-medium text-gray-600">数量:</label>
                 <NumberStepper
                     id="comp-quantity"
+                    class="stepper-fluid"
                     value={formData.quantity}
                     min={1}
                     max={999999}
@@ -95,6 +96,7 @@
                 <label for="comp-order" class="block mb-2 font-medium text-gray-600">排序:</label>
                 <NumberStepper
                     id="comp-order"
+                    class="stepper-fluid"
                     value={formData.order}
                     min={0}
                     max={9999}

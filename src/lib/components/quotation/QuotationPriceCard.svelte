@@ -68,6 +68,7 @@
         <div>
             <label for="price" class="block text-sm font-medium text-gray-700 mb-2">单价 <span class="text-red-500">*</span></label>
             <NumberStepper
+                class="stepper-fluid"
                 id="price"
                 value={toNumber(price)}
                 min={0}
@@ -91,7 +92,7 @@
                     onChange={(v: unknown) => onCurrencyChange?.(v == null ? '' : String(v))}
                 />
             {:else}
-                <div class="flex items-center h-10 px-3 rounded-lg border border-gray-200 bg-gray-50">
+                <div class="flex items-center h-[40px] px-3 rounded-lg border border-gray-200 bg-gray-50">
                     <span class="text-sm font-semibold text-gray-700">{currency || 'CNY'}</span>
                 </div>
             {/if}
@@ -100,6 +101,7 @@
         <div>
             <label for="min_quantity" class="block text-sm font-medium text-gray-700 mb-2">最小订购量 (MOQ)</label>
             <NumberStepper
+                class="stepper-fluid"
                 id="min_quantity"
                 value={minQuantity ?? 1}
                 min={1}
@@ -114,6 +116,7 @@
         <div>
             <label for="lead_time_days" class="block text-sm font-medium text-gray-700 mb-2">交货周期 (天)</label>
             <NumberStepper
+                class="stepper-fluid"
                 id="lead_time_days"
                 value={leadTimeOptional ? (leadTimeDays ?? undefined) : (leadTimeDays || 1)}
                 min={1}

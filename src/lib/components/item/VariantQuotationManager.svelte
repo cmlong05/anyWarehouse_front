@@ -253,9 +253,9 @@
                             <th class="px-3 py-2 text-left font-medium text-gray-700">{attr.name}</th>
                         {/each}
                         <th class="px-3 py-2 text-left font-medium text-gray-700">SKU</th>
-                        <th class="px-3 py-2 text-right font-medium text-gray-700 w-28">单价 *</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-700 w-40">单价 *</th>
                         <th class="px-3 py-2 text-center font-medium text-gray-700 w-20">货币</th>
-                        <th class="px-3 py-2 text-center font-medium text-gray-700 w-24">MOQ</th>
+                        <th class="px-3 py-2 text-center font-medium text-gray-700 w-32">MOQ</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-700">备注</th>
                     </tr>
                 </thead>
@@ -283,11 +283,11 @@
                             </td>
                             <td class="px-3 py-2">
                                 <NumberStepper
+                                    class="stepper-fluid"
                                     value={parseFloat(data.price) || 0}
                                     min={0}
                                     step={0.5}
                                     decimalPlaces={2}
-                                    size="sm"
                                     onchange={(v) => data.price = v?.toFixed(2) || ''}
                                 />
                             </td>
@@ -296,11 +296,11 @@
                             </td>
                             <td class="px-3 py-2">
                                 <NumberStepper
+                                    class="stepper-fluid"
                                     value={data.min_quantity}
                                     min={1}
                                     step={1}
                                     decimalPlaces={0}
-                                    size="sm"
                                     onchange={(v) => data.min_quantity = v || 1}
                                 />
                             </td>
@@ -309,7 +309,7 @@
                                     type="text"
                                     bind:value={data.note}
                                     placeholder="备注"
-                                    class="w-full px-2 py-1 border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                                    class="w-full px-2 py-2 border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-sm"
                                 />
                             </td>
                         </tr>

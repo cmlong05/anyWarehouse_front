@@ -68,10 +68,10 @@
                     <th class="px-3 py-3 text-left font-medium text-gray-700 w-12">#</th>
                     <th class="px-3 py-3 text-left font-medium text-gray-700 w-[200px]">物品 *</th>
                     <th class="px-3 py-3 text-right font-medium text-gray-700 w-24">参考价</th>
-                    <th class="px-3 py-3 text-right font-medium text-gray-700 w-28">报价 *</th>
+                    <th class="px-3 py-3 text-right font-medium text-gray-700 w-40">报价 *</th>
                     <th class="px-3 py-3 text-center font-medium text-gray-700 w-20">货币</th>
-                    <th class="px-3 py-3 text-center font-medium text-gray-700 w-20">MOQ</th>
-                    <th class="px-3 py-3 text-center font-medium text-gray-700 w-24">交货周期</th>
+                    <th class="px-3 py-3 text-center font-medium text-gray-700 w-32">MOQ</th>
+                    <th class="px-3 py-3 text-center font-medium text-gray-700 w-28">交货周期</th>
                     <th class="px-3 py-3 text-left font-medium text-gray-700 w-[100px]">合作方SKU</th>
                     <th class="px-3 py-3 text-left font-medium text-gray-700 w-[100px]">备注</th>
                     <th class="px-3 py-3 text-center font-medium text-gray-700 w-16">操作</th>
@@ -134,11 +134,11 @@
                         <td class="px-3 py-3">
                             <NumberStepper
                                 id="price-{line.id}"
+                                class="stepper-fluid"
                                 value={line.price ? Number(line.price) : undefined}
                                 min={0}
                                 step={0.01}
                                 decimalPlaces={2}
-                                size="sm"
                                 placeholder="0.00"
                                 onchange={(v) => line.price = v !== undefined && v !== null ? v.toFixed(2) : ''}
                             />
@@ -160,11 +160,11 @@
                         <td class="px-3 py-3">
                             <NumberStepper
                                 id="moq-{line.id}"
+                                class="stepper-fluid"
                                 value={line.min_quantity}
                                 min={1}
                                 step={1}
                                 decimalPlaces={0}
-                                size="sm"
                                 onchange={(v) => line.min_quantity = v ?? 1}
                             />
                         </td>
@@ -172,11 +172,11 @@
                         <td class="px-3 py-3">
                             <NumberStepper
                                 id="lead-{line.id}"
+                                class="stepper-fluid"
                                 value={line.lead_time_days ?? undefined}
                                 min={1}
                                 step={1}
                                 decimalPlaces={0}
-                                size="sm"
                                 placeholder="天数"
                                 onchange={(v) => line.lead_time_days = v ?? null}
                             />
@@ -187,7 +187,7 @@
                                 type="text"
                                 bind:value={line.partner_sku}
                                 placeholder="Partner"
-                                class="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
+                                class="w-full px-2 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
                             />
                         </td>
 
@@ -196,7 +196,7 @@
                                 type="text"
                                 bind:value={line.note}
                                 placeholder="备注"
-                                class="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
+                                class="w-full px-2 py-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
                             />
                         </td>
 

@@ -177,6 +177,7 @@
                                 <label class="block text-xs font-medium text-gray-500 mb-1" for="assembly-qty">组装数量</label>
                                 <NumberStepper
                                     id="assembly-qty"
+                                    class="stepper-fluid"
                                     value={refreshQuantity}
                                     min={1}
                                     decimalPlaces={0}

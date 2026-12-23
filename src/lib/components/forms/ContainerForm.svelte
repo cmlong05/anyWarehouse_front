@@ -232,7 +232,7 @@
             min={1}
             step={1}
             decimalPlaces={0}
-            size="sm"
+            class="stepper-fluid"
             onchange={(v) => formData.volume = v ?? 0}
         />
     </div>
@@ -246,7 +246,7 @@
             min={0}
             step={1}
             decimalPlaces={0}
-            size="sm"
+            class="stepper-fluid"
             onchange={(v) => formData.zz_volume = v ?? 0}
         />
     </div>
@@ -260,7 +260,7 @@
             min={0}
             step={1}
             decimalPlaces={0}
-            size="sm"
+            class="stepper-fluid"
             onchange={(v) => formData.zz_weight = v ?? 0}
         />
     </div>

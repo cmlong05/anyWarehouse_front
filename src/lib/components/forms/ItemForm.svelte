@@ -456,16 +456,16 @@
             <h3 class="text-lg font-semibold text-gray-700 border-b-2 border-gray-300 pb-1 mb-3">物理属性</h3>
             <div class="flex items-center gap-2 mb-2">
                 <span class="text-sm font-medium text-gray-700">重量:</span>
-                <NumberStepper value={parseFloat(formData.weight) || 0} min={0} step={1} size="sm" decimalPlaces={0} onchange={(v) => formData.weight = String(v ?? 0)} />
+                <NumberStepper class="stepper-wide" value={parseFloat(formData.weight) || 0} min={0} step={1} decimalPlaces={0} onchange={(v) => formData.weight = String(v ?? 0)} />
             </div>
             <div class="grid grid-cols-2 gap-4">
                 <div class="flex items-center gap-2">
                     <span class="text-sm font-medium text-gray-700">包装体积:</span>
-                    <NumberStepper value={formData.p_volume} min={0} step={1} size="sm" decimalPlaces={0} onchange={(v) => formData.p_volume = v ?? 0} />
+                    <NumberStepper class="stepper-wide" value={formData.p_volume} min={0} step={1} decimalPlaces={0} onchange={(v) => formData.p_volume = v ?? 0} />
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="text-sm font-medium text-gray-700">存储体积:</span>
-                    <NumberStepper value={formData.s_volume} min={0} step={1} size="sm" decimalPlaces={0} onchange={(v) => formData.s_volume = v ?? 0} />
+                    <NumberStepper class="stepper-wide" value={formData.s_volume} min={0} step={1} decimalPlaces={0} onchange={(v) => formData.s_volume = v ?? 0} />
                 </div>
             </div>
         </div>
@@ -475,7 +475,7 @@
             <h3 class="text-lg font-semibold text-gray-700 border-b-2 border-gray-300 pb-1 mb-3">价格信息</h3>
             <div class="flex items-center gap-2 mb-2">
                 <span class="text-sm font-medium text-gray-700">价格:</span>
-                <NumberStepper value={formData.b_Price === null || formData.b_Price === '' ? null : (parseFloat(formData.b_Price) || 0)} min={0} step={0.01} size="sm" onchange={(v) => formData.b_Price = v === null || v === undefined ? null : v.toFixed(2)} />
+                <NumberStepper class="stepper-wide" value={formData.b_Price === null || formData.b_Price === '' ? null : (parseFloat(formData.b_Price) || 0)} min={0} step={0.01} onchange={(v) => formData.b_Price = v === null || v === undefined ? null : v.toFixed(2)} />
                 <div class="shrink-0">
                     <CurrencySelect bind:value={formData.currency} />
                 </div>
@@ -483,7 +483,7 @@
             <div class="grid grid-cols-2 gap-4">
                 <div class="flex items-center gap-2">
                     <span class="text-sm font-medium text-gray-700">入库费用:</span>
-                    <NumberStepper value={formData.in_fee ?? 0} min={0} step={0.01} size="sm" onchange={(v) => formData.in_fee = v ?? null} />
+                    <NumberStepper class="stepper-wide" value={formData.in_fee ?? 0} min={0} step={0.01} onchange={(v) => formData.in_fee = v ?? null} />
                 </div>
             </div>
         </div>

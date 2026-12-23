@@ -291,7 +291,6 @@
                                             max={maxQuantity}
                                             step={1}
                                             decimalPlaces={0}
-                                            size="sm"
                                             disabled={loadingByRow[key] ?? false}
                                             ariaLabel={`本次移库数量（SKU ${row.item_sku}）`}
                                             onchange={(v) => quantityByRow = { ...quantityByRow, [key]: v ?? 1 }}

@@ -53,6 +53,7 @@
                                 <label for="edit-quantity-{component.id}" class="block mb-1 text-sm text-gray-600">数量:</label>
                                 <NumberStepper
                                     id="edit-quantity-{component.id}"
+                                    class="stepper-fluid"
                                     value={editData.quantity}
                                     min={1}
                                     max={999999}
@@ -65,6 +66,7 @@
                                 <label for="edit-order-{component.id}" class="block mb-1 text-sm text-gray-600">排序:</label>
                                 <NumberStepper
                                     id="edit-order-{component.id}"
+                                    class="stepper-fluid"
                                     value={editData.order}
                                     min={0}
                                     max={9999}

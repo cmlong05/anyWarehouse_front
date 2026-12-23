@@ -833,6 +833,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             <div class="space-y-1.5">
                 <label for="tax_rate" class="text-sm font-medium text-gray-700">税率 (%)</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     bind:value={formData.tax_rate}
                     min={0}
                     max={100}
@@ -845,6 +846,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             <div class="space-y-1.5">
                 <label for="shipping_cost" class="text-sm font-medium text-gray-700">运费</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     bind:value={formData.shipping_cost}
                     min={0}
                     step={0.01}
@@ -857,6 +859,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
                 <div class="space-y-1.5">
                     <label for="payment_fee" class="text-sm font-medium text-gray-700">付款费用</label>
                     <NumberStepper
+                        class="stepper-fluid"
                         bind:value={formData.payment_fee}
                         min={0}
                         step={0.01}
@@ -869,6 +872,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             <div class="space-y-1.5">
                 <label for="discount" class="text-sm font-medium text-gray-700">折扣</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     bind:value={formData.discount}
                     min={0}
                     step={0.01}
@@ -880,6 +884,7 @@ const quotation = (selectedQuotation?.quotation || quotationOptions.find(opt => 
             <div class="space-y-1.5">
                 <label for="adjustment" class="text-sm font-medium text-gray-700">其他调整</label>
                 <NumberStepper
+                    class="stepper-fluid"
                     bind:value={formData.adjustment}
                     min={-999999}
                     step={1}

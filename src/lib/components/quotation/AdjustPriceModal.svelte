@@ -97,6 +97,7 @@
                         新价格 <span class="text-red-500">*</span>
                     </label>
                     <NumberStepper
+                        class="stepper-fluid"
                         value={newPrice}
                         min={0}
                         step={0.01}

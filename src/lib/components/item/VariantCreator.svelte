@@ -278,12 +278,12 @@
                     {#if !inheritPrice}
                         <div class="pl-6">
                             <NumberStepper
+                                class="stepper-wide"
                                 value={defaultPrice ? Number(defaultPrice) : undefined}
                                 min={0}
                                 step={0.01}
                                 decimalPlaces={2}
                                 placeholder="输入价格"
-                                size="sm"
                                 onchange={(v) => defaultPrice = v !== undefined ? String(v) : ''}
                             />
                         </div>
