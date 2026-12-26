@@ -3,92 +3,143 @@
 被依赖：无
 -->
 <script lang="ts">
+    import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { page } from '$app/state';
     import type { BaseItem } from '$lib';
-    import { DataTable, FormInput, Pagination } from '$lib/components/ui';
+    import { itemAPI } from '$lib/api';
+    import { DataTable, FormInput } from '$lib/components/ui';
     import { PageContainer, PageHeader } from '$lib/components/layout';
+    import { Alert } from '$lib/components';
     import { showAlert } from '$lib/stores/dialog.svelte';
+    import { logger } from '$lib/logger';
+    import { getErrorMessage } from '$lib/utils';
 
-    let { data }: { data: {
-        items: BaseItem[];
-        searchQuery: string;
-        page: number;
-        pageSize: number;
-        totalCount: number;
-        totalPages: number;
-    } } = $props();
-
-    // safely get items array
-    let items = $derived(data?.items ?? []);
+    let items = $state<BaseItem[]>([]);
+    let loading = $state(true);
+    let loadingMore = $state(false);
+    let hasMore = $state(true);
+    let nextPage = $state(1);
+    let totalCount = $state(0);
+    let error = $state('');
     let searchQuery = $state('');
-    let searchDebounce = $state<ReturnType<typeof setTimeout> | null>(null);
-    let lastSearchQuery: string | undefined;
-
-    // selected item IDs
     let selectedItems = $state<Set<number>>(new Set());
+    let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+    let lastSearchQuery = '';
+    // 请求序号：只采纳最后一次搜索/加载的响应
+    let loadToken = 0;
 
-    // update when data.searchQuery changes
-    $effect(() => {
-        const nextSearchQuery = data?.searchQuery ?? '';
-        searchQuery = nextSearchQuery;
-        // 首次同步只记录；之后搜索条件变化时清空选择，翻页时保留跨页选择
-        if (lastSearchQuery === undefined) {
-            lastSearchQuery = nextSearchQuery;
-            return;
-        }
-        if (nextSearchQuery !== lastSearchQuery) {
-            lastSearchQuery = nextSearchQuery;
-            selectedItems = new Set();
-        }
+    onMount(() => {
+        loadItems();
     });
+
+    function observeSentinel(node: HTMLElement) {
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0]?.isIntersecting) loadMore();
+        }, { rootMargin: '200px' });
+        observer.observe(node);
+        return {
+            destroy() {
+                observer.disconnect();
+            }
+        };
+    }
+
+    async function loadItems() {
+        const token = ++loadToken;
+        loading = true;
+        loadingMore = false;
+        error = '';
+        items = [];
+        totalCount = 0;
+        nextPage = 1;
+        hasMore = true;
+        try {
+            const response = await itemAPI.list({
+                search: searchQuery.trim() || undefined,
+                page: 1,
+                page_size: 20,
+            });
+            if (token !== loadToken) return;
+            items = response.results || [];
+            totalCount = response.count ?? items.length;
+            hasMore = Boolean(response.next) && items.length > 0;
+            nextPage = 2;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载品项失败');
+            logger.error('加载品项失败:', err);
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loading = false;
+        }
+    }
+
+    async function loadMore() {
+        if (loading || loadingMore || !hasMore) return;
+        const token = loadToken;
+        loadingMore = true;
+        try {
+            const response = await itemAPI.list({
+                search: searchQuery.trim() || undefined,
+                page: nextPage,
+                page_size: 20,
+            });
+            if (token !== loadToken) return;
+            const results = response.results || [];
+            if (results.length === 0) {
+                hasMore = false;
+                return;
+            }
+            items = [...items, ...results];
+            hasMore = Boolean(response.next);
+            nextPage += 1;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载品项失败');
+            logger.error('加载更多品项失败:', err);
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loadingMore = false;
+        }
+    }
 
     const currentPageIds = $derived(items.map((item: BaseItem) => item.id));
     const allCurrentSelected = $derived(
         items.length > 0 && items.every((item: BaseItem) => selectedItems.has(item.id))
     );
-    
+
     // table column definitions
     const columns = [
         { key: 'checkbox', title: '', width: '40px' },
         { key: 'SKU', title: 'SKU', width: '120px' },
         { key: 'name', title: '品项名称' },
     ];
-    
-    // real-time search (URL parameter way, keep state on refresh)
+
     function handleSearch() {
         if (searchDebounce) clearTimeout(searchDebounce);
         searchDebounce = setTimeout(() => {
-            const params = new URLSearchParams(page.url.searchParams);
-            if (searchQuery.trim()) {
-                params.set('search', searchQuery.trim());
-            } else {
-                params.delete('search');
+            const nextQuery = searchQuery.trim();
+            // 搜索条件变化时清空选择，加载更多时保留跨页选择
+            if (nextQuery !== lastSearchQuery) {
+                lastSearchQuery = nextQuery;
+                selectedItems = new Set();
             }
-            params.delete('page');
-            goto(`?${params.toString()}`, { keepFocus: true });
+            loadItems();
         }, 300);
     }
 
     function clearSearch() {
+        if (searchDebounce) clearTimeout(searchDebounce);
         searchQuery = '';
-        goto('?', { keepFocus: true });
+        lastSearchQuery = '';
+        selectedItems = new Set();
+        loadItems();
     }
 
-    function goToPage(nextPage: number) {
-        const params = new URLSearchParams(page.url.searchParams);
-        if (nextPage > 1) {
-            params.set('page', String(nextPage));
-        } else {
-            params.delete('page');
-        }
-        goto(`?${params.toString()}`, { keepFocus: true, noScroll: true });
-    }
-    
     function viewDetail(item: BaseItem) {
         goto(`/item/${item.id}`, { noScroll: true });
     }
-    
+
     // toggle selection for item with given ID
     function toggleSelection(itemId: number, event: Event) {
         event.stopPropagation();
@@ -100,8 +151,8 @@
         }
         selectedItems = newSet;
     }
-    
-    // toggle select all/deselect all for the current page
+
+    // toggle select all/deselect all for the loaded items
     function toggleSelectAll(event: Event) {
         event.stopPropagation();
         const next = new Set(selectedItems);
@@ -112,7 +163,7 @@
         }
         selectedItems = next;
     }
-    
+
     // jump to customer quotation page
     async function goToCustomerQuotation() {
         if (selectedItems.size === 0) {
@@ -122,7 +173,7 @@
         const itemIds = Array.from(selectedItems).join(',');
         goto(`/customer/quotation/add?item_ids=${itemIds}`);
     }
-    
+
     // jump to supplier quotation page
     async function goToSupplierQuotation() {
         if (selectedItems.size === 0) {
@@ -132,7 +183,7 @@
         const itemIds = Array.from(selectedItems).join(',');
         goto(`/supplier/quotation/add?item_ids=${itemIds}`);
     }
-    
+
     // clear selection
     function clearSelection() {
         selectedItems = new Set();
@@ -148,19 +199,19 @@
         {#snippet actions()}
             <div class="flex gap-2">
                 {#if selectedItems.size > 0}
-                    <button 
+                    <button
                         class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
                         onclick={goToCustomerQuotation}
                     >
                         客户报价 ({selectedItems.size})
                     </button>
-                    <button 
+                    <button
                         class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors"
                         onclick={goToSupplierQuotation}
                     >
                         供应商报价 ({selectedItems.size})
                     </button>
-                    <button 
+                    <button
                         class="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors"
                         onclick={clearSelection}
                     >
@@ -170,7 +221,11 @@
             </div>
         {/snippet}
     </PageHeader>
-    
+
+    {#if error}
+        <Alert error={{ message: error }} />
+    {/if}
+
     <!-- search box -->
     <div class="relative mb-4">
         <FormInput
@@ -181,37 +236,38 @@
             oninput={(v) => { searchQuery = v; handleSearch(); }}
         />
         {#if searchQuery}
-            <button 
-                class="absolute right-2 top-1/2 -translate-y-1/2 bg-transparent border-none text-gray-400 hover:text-gray-600 p-1 text-base leading-none" 
+            <button
+                class="absolute right-2 top-1/2 -translate-y-1/2 bg-transparent border-none text-gray-400 hover:text-gray-600 p-1 text-base leading-none"
                 onclick={clearSearch}
             >
                 ✕
             </button>
         {/if}
     </div>
-    
+
     <!-- result statistics box -->
     <div class="mb-4 text-gray-500 text-sm">
-        共 {data?.totalCount ?? items.length} 个品项
+        共 {totalCount} 个品项
         {#if selectedItems.size > 0}
             <span class="text-blue-600 font-medium">，已选择 {selectedItems.size} 个</span>
         {/if}
-        {#if data?.searchQuery}
-            <span class="text-blue-500">（搜索: "{data.searchQuery}"）</span>
+        {#if searchQuery}
+            <span class="text-blue-500">（搜索: "{searchQuery}"）</span>
         {/if}
     </div>
 
     <DataTable
         data={items}
         {columns}
+        loading={loading}
         clickable={true}
         onRowClick={viewDetail}
-        emptyText={data?.searchQuery ? '没有找到匹配的品项' : '暂无品项'}
+        emptyText={searchQuery ? '没有找到匹配的品项' : '暂无品项'}
     >
         {#snippet cellRender({ column, value, item })}
             {#if column.key === 'checkbox'}
-                <input 
-                    type="checkbox" 
+                <input
+                    type="checkbox"
                     checked={selectedItems.has(item.id)}
                     onchange={(e) => toggleSelection(item.id, e)}
                     onclick={(e) => e.stopPropagation()}
@@ -223,7 +279,7 @@
                 {value}
             {/if}
         {/snippet}
-        
+
         {#snippet headerCellRender({ column })}
             {#if column.key === 'checkbox'}
                 <input
@@ -239,11 +295,10 @@
         {/snippet}
     </DataTable>
 
-    <Pagination
-        page={data?.page ?? 1}
-        pageSize={data?.pageSize ?? 20}
-        totalCount={data?.totalCount ?? 0}
-        totalPages={data?.totalPages ?? 1}
-        onPageChange={goToPage}
-    />
+    {#if loadingMore}
+        <div class="py-4 text-center text-sm text-gray-400">加载中...</div>
+    {/if}
+    {#if hasMore}
+        <div use:observeSentinel class="h-1"></div>
+    {/if}
 </PageContainer>

@@ -9,6 +9,7 @@
     import type { ApiClient } from '$lib/api';
     import { BaseModal } from '$lib/components/modal';
     import { buildCategoryRelationSearchOptions, hasChangedFields } from '$lib/utils';
+    import { showConfirm } from '$lib/stores/dialog.svelte';
     import Svelecte from 'svelecte';
 
     interface SelectedItem {
@@ -95,8 +96,6 @@
         )
     );
 
-    const canDismiss = $derived(isPristine && !hasResultState);
-
     function clearResultPanel() {
         errorMessage = '';
         changedItems = [];
@@ -114,9 +113,18 @@
         clearResultPanel();
     }
 
-    function closeModal() {
+    async function closeModal() {
         if (isSubmitting) {
             return;
+        }
+        if (!isPristine) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
         }
 
         resetModalState();
@@ -265,7 +273,6 @@
     description={`当前分类：${currentCategoryName} · 已选 ${selectedItems.length} 个物品`}
     size="xl"
     busy={isSubmitting}
-    canDismiss={() => canDismiss}
     onClose={closeModal}
 >
             <div class="space-y-5 px-6 py-5">

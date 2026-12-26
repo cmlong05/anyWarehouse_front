@@ -9,6 +9,7 @@
     import { trackingNumberAPI } from '$lib/api';
     import Svelecte from 'svelecte';
     import { formatDate, getErrorMessage, hasChangedFields } from '$lib/utils';
+    import { showConfirm } from '$lib/stores/dialog.svelte';
     import type { LogisticsStatus, TrackingNumber } from '$lib/shipmentTypes';
     import { Alert, Loading } from '$lib/components';
     import { ConfirmModal } from '$lib/components';
@@ -121,6 +122,22 @@
         showFormModal = false;
         initialFormData = null;
         isFormDirty = false;
+    }
+
+    async function requestCloseFormModal() {
+        if (saving) {
+            return;
+        }
+        if (isFormDirty) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+        closeFormModal();
     }
 
     $: isFormDirty = initialFormData === null
@@ -637,8 +654,8 @@
     open={showFormModal}
     title={editingId ? '编辑快递单号' : '新建快递单号'}
     size="lg"
-    canDismiss={() => !isFormDirty}
-    onClose={closeFormModal}
+    busy={saving}
+    onClose={requestCloseFormModal}
 >
             <div class="px-6 py-5 space-y-4">
                 <div class="grid grid-cols-2 gap-4">
@@ -781,7 +798,7 @@
             <div class="flex justify-end gap-3 px-6 py-4">
                 <button
                     class="px-4 py-2 bg-gray-100 text-gray-700 rounded-md font-medium hover:bg-gray-200 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                    on:click={closeFormModal}
+                    on:click={requestCloseFormModal}
                     disabled={saving}
                 >取消</button>
                 <button

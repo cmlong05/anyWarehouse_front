@@ -9,7 +9,7 @@
     import type { ItemExternalLink } from '$lib';
     import { externalLinkAPI } from '$lib/api';
     import { hasChangedFields } from '$lib/utils';
-    import { showAlert } from '$lib/stores/dialog.svelte';
+    import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
     import { BaseModal } from '$lib/components/modal';
     import { DeleteConfirmModal } from '$lib/components/shipment';
     import Plus from 'lucide-svelte/icons/plus';
@@ -80,6 +80,22 @@
     function closeAddForm() {
         showAddForm = false;
         resetNewLink();
+    }
+
+    async function requestCloseAddForm() {
+        if (addingLink) {
+            return;
+        }
+        if (isAddFormDirty) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+        closeAddForm();
     }
 
     $effect(() => {
@@ -218,8 +234,7 @@
     title="添加外部链接"
     size="md"
     busy={addingLink}
-    canDismiss={() => !isAddFormDirty}
-    onClose={closeAddForm}
+    onClose={requestCloseAddForm}
 >
             <div class="px-5 py-4 space-y-4">
                 <div class="grid grid-cols-2 gap-3">
@@ -282,8 +297,9 @@
             <div class="flex justify-end gap-2 px-5 py-4">
                 <button
                     type="button"
-                    onclick={closeAddForm}
-                    class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
+                    onclick={() => void requestCloseAddForm()}
+                    disabled={addingLink}
+                    class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >取消</button>
                 <button
                     type="button"

@@ -76,10 +76,13 @@
             await showAlert('请选择存储位置', { title: '请填写必填项', variant: 'warning' });
             return;
         }
-        if (!Number(formData.quantity) || Number(formData.quantity) <= 0) {
-            await showAlert('数量必须大于 0', { title: '请填写必填项', variant: 'warning' });
+        const rawQuantity = formData.quantity.trim();
+        const quantity = rawQuantity === '' ? 0 : Number(rawQuantity);
+        if (!Number.isFinite(quantity) || !Number.isInteger(quantity) || quantity < 0) {
+            await showAlert('数量必须大于等于 0', { title: '请填写必填项', variant: 'warning' });
             return;
         }
+        formData.quantity = String(quantity);
 
         const submitData = buildStorageMutationData(formData);
 
@@ -145,15 +148,15 @@
     </div>
 
     <div class="mb-4">
-        <label for="quantity" class="block mb-1 font-bold text-gray-700">数量 <span class="text-red-600">*</span></label>
+        <label for="quantity" class="block mb-1 font-bold text-gray-700">数量</label>
         <NumberStepper
             id="quantity"
             class="stepper-fluid"
             value={formData.quantity === '' ? undefined : Number(formData.quantity)}
-            min={1}
+            min={0}
             step={1}
             decimalPlaces={0}
-            onchange={(v) => formData.quantity = String(v ?? 1)}
+            onchange={(v) => formData.quantity = v === null || v === undefined ? '' : String(v)}
         />
     </div>
 

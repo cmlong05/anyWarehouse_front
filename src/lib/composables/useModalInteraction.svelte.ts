@@ -8,7 +8,7 @@ import type { ModalCloseReason } from '$lib/modal/types';
 
 interface ModalInteractionOptions {
 	open: () => boolean;
-	onClose: (reason: Extract<ModalCloseReason, 'escape'>) => void;
+	onClose: (reason: Extract<ModalCloseReason, 'escape'>) => void | Promise<void>;
 	closeOnEscape: () => boolean;
 	canDismiss: () => boolean;
 }
@@ -82,7 +82,9 @@ export function useModalInteraction(options: ModalInteractionOptions) {
 				if (!options.closeOnEscape() || !options.canDismiss() || closeRequested) return;
 				event.preventDefault();
 				closeRequested = true;
-				options.onClose('escape');
+				void Promise.resolve(options.onClose('escape')).finally(() => {
+					closeRequested = false;
+				});
 				return;
 			}
 

@@ -103,8 +103,20 @@
         if (!refreshFailed) error = '';
     }
 
-    function requestCloseModal(force = false) {
-        if (force || !isFormDirty) closeModal();
+    async function requestCloseModal() {
+        if (saving) {
+            return;
+        }
+        if (isFormDirty) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+        closeModal();
     }
 
     function validateForm(): boolean {
@@ -261,7 +273,6 @@
     title={editingId !== null ? '编辑地址' : '新增地址'}
     size="lg"
     busy={saving}
-    canDismiss={() => !isFormDirty}
     onClose={() => requestCloseModal()}
 >
             <div class="px-6 py-4">
@@ -377,7 +388,7 @@
             </div>
     {#snippet footer()}
             <div class="flex justify-end gap-3 px-6 py-4">
-                <button type="button" onclick={() => requestCloseModal()} class="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm cursor-pointer">取消</button>
+                <button type="button" onclick={() => requestCloseModal()} disabled={saving} class="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">取消</button>
                 {#if refreshFailed}
                     <button type="button" onclick={() => void handleRetryReload()} disabled={retrying} class="px-4 py-2 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
                         {retrying ? '重新加载中...' : '重新加载列表'}

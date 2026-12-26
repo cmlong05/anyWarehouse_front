@@ -29,10 +29,10 @@
 	}
 
 	const navItems = $derived<NavItem[]>([
-		{ href: '/', label: 'Home' },
+		{ href: '/', label: '主页' },
 		{
 			href: '/container/A',
-			label: 'Container',
+			label: '仓储',
 			children: [
 				{ href: '/container/A', label: '容器列表' },
 				{ href: '/storage/movement', label: '出入库记录' },
@@ -42,7 +42,7 @@
 		},
 		{
 			href: '/item/category/4',
-			label: 'Categories',
+			label: '物品分类',
 			children: [
 				{ href: '/item/category/', label: '分类列表' },
 				{ href: '/item', label: '物品列表' },

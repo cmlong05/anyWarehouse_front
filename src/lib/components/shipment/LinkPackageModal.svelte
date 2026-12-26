@@ -8,6 +8,7 @@
     import type { Package } from '$lib/shipmentTypes';
     import { hasChangedFields, formatDateOnly } from '$lib/utils';
     import { BaseModal } from '$lib/components/modal';
+    import { showConfirm } from '$lib/stores/dialog.svelte';
 
     interface Props {
         show: boolean;
@@ -38,7 +39,6 @@
     }: Props = $props();
     let initialSelectedId = $state<number | null>(null);
     let hasCapturedSnapshot = $state(false);
-    let hasLinkResult = $state(false);
 
     const isPristine = $derived(
         !hasChangedFields(
@@ -48,12 +48,9 @@
         )
     );
 
-    const canDismiss = $derived(isPristine && !hasLinkResult);
-
     $effect(() => {
         if (!show) {
            hasCapturedSnapshot = false;
-           hasLinkResult = false;
            return;
         }
 
@@ -66,9 +63,24 @@
     async function handleLink() {
         const success = await onLink();
         if (success) {
-           initialSelectedId = null;
-           hasLinkResult = true;
+           initialSelectedId = selectedId;
         }
+    }
+
+    async function requestClose() {
+        if (linking) {
+            return;
+        }
+        if (!isPristine) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+        onClose();
     }
 </script>
 
@@ -77,8 +89,7 @@
     title="关联已有包裹"
     size="lg"
     busy={linking}
-    canDismiss={() => canDismiss}
-    {onClose}
+    onClose={requestClose}
 >
             <div class="p-6">
             <div class="flex flex-col gap-3 mb-4 sm:flex-row sm:gap-8">
@@ -146,9 +157,10 @@
 
     {#snippet footer()}
             <div class="flex justify-end gap-3 px-6 py-4">
-                <button 
-                    class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 ease-in-out bg-transparent text-gray-600 hover:bg-gray-100 disabled:opacity-60 disabled:cursor-not-allowed" 
-                    onclick={onClose}
+                <button
+                    class="px-4 py-2 rounded text-sm font-medium cursor-pointer transition-all duration-150 ease-in-out bg-transparent text-gray-600 hover:bg-gray-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                    onclick={() => void requestClose()}
+                    disabled={linking}
                 >
                     取消
                 </button>
