@@ -69,6 +69,52 @@
     let refreshing = $state(false);
     let progressChecked = $state(0);
     let progressTotal = $state(0);
+    let refreshStatus = $state<EcommerceRefreshStatus | null>(null);
+    let refreshResult = $state<{
+        variant: 'success' | 'warning' | 'error';
+        title: string;
+        message: string;
+        details?: string;
+    } | null>(null);
+
+    const RESULT_STYLES: Record<
+        'success' | 'warning' | 'error',
+        { card: string; icon: string; symbol: string }
+    > = {
+        success: {
+            card: 'border-green-200 bg-green-50 text-green-800',
+            icon: 'bg-green-600 text-white',
+            symbol: '✓',
+        },
+        warning: {
+            card: 'border-amber-200 bg-amber-50 text-amber-800',
+            icon: 'bg-amber-500 text-white',
+            symbol: '!',
+        },
+        error: {
+            card: 'border-red-200 bg-red-50 text-red-800',
+            icon: 'bg-red-600 text-white',
+            symbol: '×',
+        },
+    };
+
+    const progressPercent = $derived(
+        refreshStatus && refreshStatus.total > 0
+            ? Math.min(100, Math.round((refreshStatus.checked / refreshStatus.total) * 100))
+            : 0,
+    );
+
+    const refreshStageText = $derived.by(() => {
+        const status = refreshStatus;
+        if (!status) return '';
+        if (status.checked === 0) return '正在获取卖家后台数据（首批可能需要 20–60 秒）';
+        if (status.checked < status.total) return '正在检查平台商品并写入本地（每批约 10 条）';
+        return '正在保存结果并收尾…';
+    });
+
+    const currentResultStyle = $derived(
+        refreshResult ? RESULT_STYLES[refreshResult.variant] : RESULT_STYLES.success,
+    );
 
     const POLL_INTERVAL_MS = 2000;
     const MAX_POLL_FAILURES = 3;
@@ -333,11 +379,37 @@
         refreshing = false;
         progressChecked = 0;
         progressTotal = 0;
+        refreshStatus = null;
+        refreshResult = null;
     }
 
     function applyRefreshStatus(status: EcommerceRefreshStatus) {
+        refreshStatus = status;
         progressChecked = status.checked ?? 0;
         progressTotal = status.total ?? 0;
+    }
+
+    function dismissRefreshResult() {
+        refreshResult = null;
+        refreshStatus = null;
+    }
+
+    function formatClockTime(value: string | null): string {
+        if (!value) return '—';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '—';
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        const seconds = String(date.getSeconds()).padStart(2, '0');
+        return `${hours}:${minutes}:${seconds}`;
+    }
+
+    function formatRefreshDuration(status: EcommerceRefreshStatus): string {
+        if (!status.started_at || !status.finished_at) return '';
+        const start = new Date(status.started_at).getTime();
+        const end = new Date(status.finished_at).getTime();
+        if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '';
+        return `${Math.round((end - start) / 1000)} 秒`;
     }
 
     function schedulePoll(session: number, platformName: string, failures: number) {
@@ -349,20 +421,45 @@
     }
 
     async function finishRefresh(session: number, status: EcommerceRefreshStatus) {
+        refreshStatus = status;
         try {
             await Promise.all([loadSummary(), loadListings()]);
             if (session !== refreshSession) return;
-            if (status.error) {
-                await showAlert(`检查完成，但存在错误：${status.error}`, {
-                    title: '检查结果',
+            let alertTitle = '';
+            let alertMessage = '';
+            let alertVariant: 'success' | 'warning' | 'error' = 'success';
+            const summaryText = `共 ${status.total} 条，已检查 ${status.checked} 条，已更新 ${status.updated} 条`;
+            if (status.skipped) {
+                const message = '数据接口未配置，请先在系统设置中填写电商平台数据接口。';
+                refreshResult = { variant: 'warning', title: '未执行检查', message };
+                alertTitle = '未执行检查';
+                alertMessage = message;
+                alertVariant = 'warning';
+            } else if (status.error) {
+                refreshResult = {
                     variant: 'warning',
-                });
+                    title: '检查完成但存在错误',
+                    message: summaryText,
+                    details: status.error,
+                };
+                alertTitle = '检查结果';
+                alertMessage = `检查完成，但存在错误：${status.error}`;
+                alertVariant = 'warning';
             } else {
-                await showAlert(`检查完成：共 ${status.total} 条，更新 ${status.updated} 条`, {
-                    title: '检查结果',
+                const duration = formatRefreshDuration(status);
+                refreshResult = {
                     variant: 'success',
-                });
+                    title: '检查成功',
+                    message: duration ? `${summaryText}，耗时 ${duration}` : summaryText,
+                };
+                alertTitle = '检查结果';
+                alertMessage = `检查完成：共 ${status.total} 条，更新 ${status.updated} 条`;
+                alertVariant = 'success';
             }
+            refreshing = false;
+            progressChecked = 0;
+            progressTotal = 0;
+            await showAlert(alertMessage, { title: alertTitle, variant: alertVariant });
         } finally {
             if (session === refreshSession) {
                 refreshing = false;
@@ -389,6 +486,11 @@
             refreshing = false;
             progressChecked = 0;
             progressTotal = 0;
+            refreshResult = {
+                variant: 'error',
+                title: '检查状态查询失败',
+                message: '查询检查进度失败，请稍后重试。',
+            };
             await showAlert('查询检查进度失败，请稍后重试。', {
                 title: '检查状态',
                 variant: 'error',
@@ -413,7 +515,13 @@
             applyRefreshStatus(status);
             schedulePoll(session, platformName, 0);
         } catch (err) {
+            if (session !== refreshSession) return;
             logger.error('加载检查状态失败:', err);
+            refreshResult = {
+                variant: 'error',
+                title: '检查状态',
+                message: getErrorMessage(err, '加载检查状态失败，请稍后重试'),
+            };
         }
     }
 
@@ -425,15 +533,13 @@
         refreshing = true;
         progressChecked = 0;
         progressTotal = 0;
+        refreshStatus = null;
+        refreshResult = null;
         try {
             const result = await ecommerceAPI.refresh(platformName);
             if (session !== refreshSession) return;
             if (result.skipped) {
-                refreshing = false;
-                await showAlert('数据接口未配置，请先在系统设置中填写电商平台数据接口。', {
-                    title: '无法检查',
-                    variant: 'warning',
-                });
+                await finishRefresh(session, result);
                 return;
             }
             applyRefreshStatus(result);
@@ -449,6 +555,8 @@
             refreshing = false;
             progressChecked = 0;
             progressTotal = 0;
+            refreshStatus = null;
+            refreshResult = { variant: 'error', title: '检查失败', message };
             await showAlert(message, { title: '检查失败', variant: 'error' });
         }
     }
@@ -531,6 +639,76 @@
     </PageHeader>
 
     <div class="space-y-4">
+        {#if refreshing && refreshStatus}
+            <div class="rounded-lg border border-blue-200 bg-white p-4 shadow">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <svg class="h-4 w-4 animate-spin text-blue-600" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                        </svg>
+                        <h2 class="text-sm font-semibold text-gray-900">正在检查平台商品</h2>
+                    </div>
+                    {#if refreshStatus.started_at}
+                        <span class="text-xs text-gray-500">开始时间：{formatClockTime(refreshStatus.started_at)}</span>
+                    {/if}
+                </div>
+                <div class="mt-3">
+                    {#if refreshStatus.total > 0}
+                        <!-- 进度条宽度为运行时动态计算值，Tailwind 无法表达 -->
+                        <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                            <div
+                                class="h-2 rounded-full bg-blue-600 transition-all"
+                                style="width: {progressPercent}%"
+                            ></div>
+                        </div>
+                    {:else}
+                        <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                            <div class="h-2 w-1/3 animate-pulse rounded-full bg-blue-500"></div>
+                        </div>
+                    {/if}
+                </div>
+                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-700">
+                    <span>已处理 {refreshStatus.checked} / {refreshStatus.total} 条（{progressPercent}%）</span>
+                    <span>已更新 {refreshStatus.updated} 条</span>
+                </div>
+                <p class="mt-1 text-sm text-gray-600">{refreshStageText}</p>
+                {#if refreshStatus.error}
+                    <p class="mt-1 text-sm text-red-600">当前错误：{refreshStatus.error}</p>
+                {/if}
+            </div>
+        {:else if refreshResult}
+            <div class="rounded-lg border p-4 shadow-sm {currentResultStyle.card}">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-2">
+                        <span
+                            class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold {currentResultStyle.icon}"
+                            aria-hidden="true"
+                        >
+                            {currentResultStyle.symbol}
+                        </span>
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-semibold">{refreshResult.title}</h2>
+                            <p class="mt-0.5 text-sm whitespace-pre-wrap">{refreshResult.message}</p>
+                            {#if refreshResult.details}
+                                <p class="mt-1 text-sm break-words whitespace-pre-wrap">
+                                    错误信息：{refreshResult.details}
+                                </p>
+                            {/if}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onclick={dismissRefreshResult}
+                        aria-label="关闭提示"
+                        class="shrink-0 rounded px-1.5 text-lg leading-none opacity-60 transition-opacity hover:opacity-100"
+                    >
+                        ×
+                    </button>
+                </div>
+            </div>
+        {/if}
+
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {#each summaryCards as card (card.key)}
                 <button
