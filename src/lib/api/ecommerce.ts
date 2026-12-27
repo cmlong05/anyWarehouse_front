@@ -13,6 +13,7 @@ export interface PlatformListingListParams {
     platform?: string;
     link_status?: string;
     search?: string;
+    ordering?: string;
     page?: number;
     page_size?: number;
 }
@@ -59,6 +60,7 @@ export class EcommerceAPI {
         if (params.platform) query.platform = params.platform;
         if (params.link_status) query.link_status = params.link_status;
         if (params.search) query.search = params.search;
+        if (params.ordering) query.ordering = params.ordering;
         if (params.page !== undefined) query.page = String(params.page);
         if (params.page_size !== undefined) query.page_size = String(params.page_size);
         return this.client.get(this.basePath, Object.keys(query).length > 0 ? query : undefined);

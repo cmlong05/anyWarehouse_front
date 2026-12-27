@@ -18,6 +18,7 @@
     } from '$lib';
     import { logger } from '$lib/logger';
     import { getErrorMessage } from '$lib/utils';
+    import { toggleSortKey, type SortDirection } from '$lib/utils/sort';
     import { showAlert } from '$lib/stores/dialog.svelte';
     import { PageContainer, PageHeader } from '$lib/components/layout';
 
@@ -63,6 +64,8 @@
     let error = $state('');
     let searchQuery = $state('');
     let statusFilter = $state<PlatformLinkStatus | ''>(untrack(() => getInitialStatus()));
+    let sortKey = $state('');
+    let sortDirection = $state<SortDirection>('asc');
     let refreshing = $state(false);
     let progressChecked = $state(0);
     let progressTotal = $state(0);
@@ -83,10 +86,6 @@
         isFirst: boolean;
     }
 
-    function normalizeSku(value: string | null | undefined): string {
-        return (value ?? '').trim().toLowerCase();
-    }
-
     function getSkuLabel(sku: PlatformSku): string {
         return sku.sku_code || sku.sku_id || '—';
     }
@@ -96,26 +95,50 @@
         return sku.sku_info ? `${base}：${sku.sku_info}` : base;
     }
 
+    function compareNullable(
+        a: number | null,
+        b: number | null,
+        direction: SortDirection,
+        indexA: number,
+        indexB: number,
+    ): number {
+        if (a === null && b === null) return indexA - indexB;
+        if (a === null) return 1;
+        if (b === null) return -1;
+        if (a !== b) return (a - b) * (direction === 'asc' ? 1 : -1);
+        return indexA - indexB;
+    }
+
     const tableRows: PlatformTableRow[] = $derived.by(() => {
         const rows: PlatformTableRow[] = [];
         for (const item of listings) {
             const links = item.item_links ?? [];
             const skus = item.skus ?? [];
             if (skus.length > 0) {
-                skus.forEach((sku, index) => {
-                    const skuCode = normalizeSku(sku.sku_code);
-                    const link = skuCode
-                        ? links.find((candidate) => normalizeSku(candidate.sku) === skuCode) ?? null
-                        : null;
+                const entries = skus.map((sku, index) => {
+                    const skuCode = String(sku.sku_code ?? '');
+                    const link = links.find((candidate) => String(candidate.sku ?? '') === skuCode) ?? null;
+                    let sortValue: number | null = null;
+                    if (sortKey === 'stock') sortValue = sku.stock;
+                    else if (sortKey === 'recent_sales') sortValue = sku.recent_sales;
+                    else if (sortKey === 'local_stock') sortValue = link ? link.total_storage : null;
+                    return { sku, link, index, sortValue };
+                });
+                if (sortKey === 'stock' || sortKey === 'recent_sales' || sortKey === 'local_stock') {
+                    entries.sort((a, b) =>
+                        compareNullable(a.sortValue, b.sortValue, sortDirection, a.index, b.index),
+                    );
+                }
+                entries.forEach((entry, rowIndex) => {
                     rows.push({
-                        key: `${item.id}:sku:${sku.sku_id || index}`,
+                        key: `${item.id}:sku:${entry.sku.sku_id || entry.index}`,
                         item,
-                        link,
-                        sku,
-                        stock: sku.stock,
-                        recentSales: sku.recent_sales,
-                        rowSpan: skus.length,
-                        isFirst: index === 0,
+                        link: entry.link,
+                        sku: entry.sku,
+                        stock: entry.sku.stock,
+                        recentSales: entry.sku.recent_sales,
+                        rowSpan: entries.length,
+                        isFirst: rowIndex === 0,
                     });
                 });
                 continue;
@@ -133,16 +156,26 @@
                 });
                 continue;
             }
-            links.forEach((link, index) => {
+            const linkEntries = links.map((link, index) => ({
+                link,
+                index,
+                sortValue: typeof link.total_storage === 'number' ? link.total_storage : null,
+            }));
+            if (sortKey === 'local_stock') {
+                linkEntries.sort((a, b) =>
+                    compareNullable(a.sortValue, b.sortValue, sortDirection, a.index, b.index),
+                );
+            }
+            linkEntries.forEach((entry, rowIndex) => {
                 rows.push({
-                    key: `${item.id}:item:${link.id}`,
+                    key: `${item.id}:item:${entry.link.id}`,
                     item,
-                    link,
+                    link: entry.link,
                     sku: null,
                     stock: item.stock,
                     recentSales: item.recent_sales,
-                    rowSpan: links.length,
-                    isFirst: index === 0,
+                    rowSpan: linkEntries.length,
+                    isFirst: rowIndex === 0,
                 });
             });
         }
@@ -198,6 +231,7 @@
                 platform,
                 link_status: statusFilter || undefined,
                 search: searchQuery || undefined,
+                ordering: sortKey ? (sortDirection === 'desc' ? '-' : '') + sortKey : undefined,
                 page: 1,
                 page_size: 20,
             });
@@ -224,6 +258,7 @@
                 platform,
                 link_status: statusFilter || undefined,
                 search: searchQuery || undefined,
+                ordering: sortKey ? (sortDirection === 'desc' ? '-' : '') + sortKey : undefined,
                 page: nextPage,
                 page_size: 20,
             });
@@ -275,6 +310,13 @@
 
     function retryLoad() {
         loadSummary();
+        loadListings();
+    }
+
+    function toggleSort(key: string) {
+        const next = toggleSortKey(sortKey, sortDirection, key);
+        sortKey = next.sortKey;
+        sortDirection = next.sortDirection;
         loadListings();
     }
 
@@ -430,6 +472,8 @@
     $effect(() => {
         const currentPlatform = platform;
         untrack(() => {
+            sortKey = '';
+            sortDirection = 'asc';
             resetRefreshState();
             void initRefreshStatus(refreshSession, currentPlatform);
         });
@@ -451,6 +495,22 @@
 <svelte:head>
     <title>{title} - 平台商品看板</title>
 </svelte:head>
+
+{#snippet sortableHeader(label: string, key: string, align: 'left' | 'right')}
+    <th
+        class="cursor-pointer select-none px-2 py-2.5 {align === 'right'
+            ? 'text-right'
+            : 'text-left'} text-sm font-semibold text-gray-700 whitespace-nowrap hover:bg-gray-100"
+        onclick={() => toggleSort(key)}
+    >
+        <span class="inline-flex items-center gap-1">
+            <span>{label}</span>
+            <span class="text-xs text-gray-500">
+                {sortKey === key ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}
+            </span>
+        </span>
+    </th>
+{/snippet}
 
 <PageContainer maxWidth="xl">
     <PageHeader title={title} subtitle={`${nameEn} · 平台商品看板`} showBack>
@@ -541,17 +601,17 @@
                     </colgroup>
                     <thead class="border-b border-gray-200 bg-gray-50 text-sm text-gray-700">
                         <tr>
-                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">商品ID</th>
-                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">标题</th>
+                            {@render sortableHeader('商品ID', 'external_id', 'left')}
+                            {@render sortableHeader('标题', 'title', 'left')}
                             <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">物品SKU</th>
                             <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">物品名称</th>
-                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">售价</th>
-                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">本地库存</th>
-                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">平台库存</th>
-                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">最近销量</th>
-                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">浏览量</th>
-                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">状态</th>
-                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">最后检查</th>
+                            {@render sortableHeader('售价', 'price', 'right')}
+                            {@render sortableHeader('本地库存', 'local_stock', 'right')}
+                            {@render sortableHeader('平台库存', 'stock', 'right')}
+                            {@render sortableHeader('最近销量', 'recent_sales', 'right')}
+                            {@render sortableHeader('浏览量', 'views', 'right')}
+                            {@render sortableHeader('状态', 'link_status', 'left')}
+                            {@render sortableHeader('最后检查', 'last_checked_at', 'left')}
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
