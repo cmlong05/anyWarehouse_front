@@ -70,10 +70,18 @@
 				{ href: '/customer/shipment/tracking-number', label: '快递单号' }
 			]
 		},
+		{
+			href: '/ecommerce',
+			label: '电商平台',
+			children: [
+				{ href: '/ecommerce/aliexpress', label: '速卖通' },
+				{ href: '/ecommerce/ebay', label: 'eBay' }
+			]
+		},
 		...(isAdmin
 			? [{
 					href: '/settings/pi',
-					label: '系统设置',
+					label: '设置',
 					children: [
 						{ href: '/settings/aliexpress', label: '平台链接设置' },
 						{ href: '/settings/pi', label: 'PI 默认设置' },

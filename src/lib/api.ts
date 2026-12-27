@@ -59,15 +59,30 @@ export {
     ComponentAPI,
     ItemBOMAPI,
     AttributeAPI,
-    ExternalLinkAPI,
+    ReferenceLinkAPI,
     itemAPI,
     componentAPI,
     itemBOMAPI,
     attributeAPI,
-    externalLinkAPI,
+    referenceLinkAPI,
+    type ReferenceLinkCreatePayload,
+    type ReferenceLinkUpdatePayload,
 } from './api/product';
 
 export type { ItemAssociationBrief } from './api/product';
+
+// 导出电商平台相关 API
+export {
+    EcommerceAPI,
+    ItemPlatformListingAPI,
+    ecommerceAPI,
+    itemPlatformListingAPI,
+    type PlatformListingListParams,
+    type EcommerceRefreshResult,
+    type EcommerceRefreshStatus,
+    type ItemPlatformListingCreatePayload,
+    type ItemPlatformListingUpdatePayload,
+} from './api/ecommerce';
 
 // 导出发货相关 API
 export {

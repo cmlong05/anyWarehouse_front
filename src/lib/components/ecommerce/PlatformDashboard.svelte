@@ -1,0 +1,678 @@
+<!-- 电商平台商品看板（速卖通 / eBay 共用） -->
+<!--
+被依赖：
+- `routes/ecommerce/aliexpress/+page.svelte`
+- `routes/ecommerce/ebay/+page.svelte`
+-->
+<script lang="ts">
+    import { onMount, untrack } from 'svelte';
+    import { goto } from '$app/navigation';
+    import { page } from '$app/state';
+    import { ecommerceAPI, type EcommerceRefreshStatus } from '$lib/api';
+    import type {
+        EcommerceSummary,
+        PlatformLinkStatus,
+        PlatformListing,
+        PlatformListingItemLink,
+        PlatformSku,
+    } from '$lib';
+    import { logger } from '$lib/logger';
+    import { getErrorMessage } from '$lib/utils';
+    import { showAlert } from '$lib/stores/dialog.svelte';
+    import { PageContainer, PageHeader } from '$lib/components/layout';
+
+    let {
+        platform,
+        title,
+        nameEn,
+    }: {
+        platform: 'aliexpress' | 'ebay';
+        title: string;
+        nameEn: string;
+    } = $props();
+
+    const platformPath = $derived(`/ecommerce/${platform}`);
+
+    const STATUS_META: Record<PlatformLinkStatus, { label: string; className: string }> = {
+        valid: { label: '有效', className: 'bg-green-100 text-green-700' },
+        out_of_stock: { label: '缺货', className: 'bg-amber-100 text-amber-700' },
+        invalid: { label: '失效', className: 'bg-red-100 text-red-700' },
+        unknown: { label: '未知', className: 'bg-gray-100 text-gray-600' },
+    };
+
+    function getInitialStatus(): PlatformLinkStatus | '' {
+        const status = page.url.searchParams.get('status');
+        if (status === 'valid' || status === 'out_of_stock' || status === 'invalid' || status === 'unknown') {
+            return status;
+        }
+        return '';
+    }
+
+    let summary = $state<EcommerceSummary>({
+        total: 0,
+        valid: 0,
+        out_of_stock: 0,
+        invalid: 0,
+        unknown: 0,
+    });
+    let listings = $state<PlatformListing[]>([]);
+    let loading = $state(true);
+    let loadingMore = $state(false);
+    let hasMore = $state(true);
+    let nextPage = $state(1);
+    let error = $state('');
+    let searchQuery = $state('');
+    let statusFilter = $state<PlatformLinkStatus | ''>(untrack(() => getInitialStatus()));
+    let refreshing = $state(false);
+    let progressChecked = $state(0);
+    let progressTotal = $state(0);
+
+    const POLL_INTERVAL_MS = 2000;
+    const MAX_POLL_FAILURES = 3;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let refreshSession = 0;
+
+    interface PlatformTableRow {
+        key: string;
+        item: PlatformListing;
+        link: PlatformListingItemLink | null;
+        sku: PlatformSku | null;
+        stock: number | null;
+        recentSales: number | null;
+        rowSpan: number;
+        isFirst: boolean;
+    }
+
+    function normalizeSku(value: string | null | undefined): string {
+        return (value ?? '').trim().toLowerCase();
+    }
+
+    function getSkuLabel(sku: PlatformSku): string {
+        return sku.sku_code || sku.sku_id || '—';
+    }
+
+    function getSkuTitle(sku: PlatformSku): string {
+        const base = '平台 SKU，未匹配本地物品';
+        return sku.sku_info ? `${base}：${sku.sku_info}` : base;
+    }
+
+    const tableRows: PlatformTableRow[] = $derived.by(() => {
+        const rows: PlatformTableRow[] = [];
+        for (const item of listings) {
+            const links = item.item_links ?? [];
+            const skus = item.skus ?? [];
+            if (skus.length > 0) {
+                skus.forEach((sku, index) => {
+                    const skuCode = normalizeSku(sku.sku_code);
+                    const link = skuCode
+                        ? links.find((candidate) => normalizeSku(candidate.sku) === skuCode) ?? null
+                        : null;
+                    rows.push({
+                        key: `${item.id}:sku:${sku.sku_id || index}`,
+                        item,
+                        link,
+                        sku,
+                        stock: sku.stock,
+                        recentSales: sku.recent_sales,
+                        rowSpan: skus.length,
+                        isFirst: index === 0,
+                    });
+                });
+                continue;
+            }
+            if (links.length === 0) {
+                rows.push({
+                    key: `${item.id}:item:none`,
+                    item,
+                    link: null,
+                    sku: null,
+                    stock: item.stock,
+                    recentSales: item.recent_sales,
+                    rowSpan: 1,
+                    isFirst: true,
+                });
+                continue;
+            }
+            links.forEach((link, index) => {
+                rows.push({
+                    key: `${item.id}:item:${link.id}`,
+                    item,
+                    link,
+                    sku: null,
+                    stock: item.stock,
+                    recentSales: item.recent_sales,
+                    rowSpan: links.length,
+                    isFirst: index === 0,
+                });
+            });
+        }
+        return rows;
+    });
+
+    const summaryCards = $derived([
+        { key: '' as const, label: '链接数', value: summary.total },
+        { key: 'valid' as const, label: '有效', value: summary.valid },
+        { key: 'invalid' as const, label: '失效', value: summary.invalid },
+        { key: 'out_of_stock' as const, label: '缺货', value: summary.out_of_stock },
+    ]);
+
+    // 请求序号：只采纳最后一次搜索/筛选/翻页的响应
+    let loadToken = 0;
+    let summaryToken = 0;
+    let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+
+    function observeSentinel(node: HTMLElement) {
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0]?.isIntersecting) loadMore();
+        }, { rootMargin: '200px' });
+        observer.observe(node);
+        return {
+            destroy() {
+                observer.disconnect();
+            },
+        };
+    }
+
+    async function loadSummary() {
+        const token = ++summaryToken;
+        try {
+            const result = await ecommerceAPI.summary(platform);
+            if (token !== summaryToken) return;
+            summary = result;
+        } catch (err) {
+            if (token !== summaryToken) return;
+            logger.error('加载平台商品统计失败:', err);
+        }
+    }
+
+    async function loadListings() {
+        const token = ++loadToken;
+        loading = true;
+        loadingMore = false;
+        error = '';
+        listings = [];
+        nextPage = 1;
+        hasMore = true;
+        try {
+            const response = await ecommerceAPI.listListings({
+                platform,
+                link_status: statusFilter || undefined,
+                search: searchQuery || undefined,
+                page: 1,
+                page_size: 20,
+            });
+            if (token !== loadToken) return;
+            listings = response.results || [];
+            hasMore = Boolean(response.next) && listings.length > 0;
+            nextPage = 2;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载平台商品失败');
+            logger.error('Load listings error:', err);
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loading = false;
+        }
+    }
+
+    async function loadMore() {
+        if (loading || loadingMore || !hasMore) return;
+        const token = loadToken;
+        loadingMore = true;
+        try {
+            const response = await ecommerceAPI.listListings({
+                platform,
+                link_status: statusFilter || undefined,
+                search: searchQuery || undefined,
+                page: nextPage,
+                page_size: 20,
+            });
+            if (token !== loadToken) return;
+            const results = response.results || [];
+            if (results.length === 0) {
+                hasMore = false;
+                return;
+            }
+            listings = [...listings, ...results];
+            hasMore = Boolean(response.next);
+            nextPage += 1;
+        } catch (err) {
+            if (token !== loadToken) return;
+            error = getErrorMessage(err, '加载平台商品失败');
+            logger.error('Load more error:', err);
+            hasMore = false;
+        } finally {
+            if (token === loadToken) loadingMore = false;
+        }
+    }
+
+    function handleSearchInput() {
+        if (searchDebounce) clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => {
+            loadListings();
+        }, 300);
+    }
+
+    function selectStatus(status: PlatformLinkStatus | '') {
+        statusFilter = status;
+        if (status) {
+            goto(`?status=${status}`, { replaceState: true, noScroll: true, keepFocus: true });
+        } else {
+            goto(platformPath, { replaceState: true, noScroll: true, keepFocus: true });
+        }
+        loadListings();
+    }
+
+    function handleReset() {
+        if (searchDebounce) clearTimeout(searchDebounce);
+        searchQuery = '';
+        if (statusFilter) {
+            statusFilter = '';
+            goto(platformPath, { replaceState: true, noScroll: true, keepFocus: true });
+        }
+        loadListings();
+    }
+
+    function retryLoad() {
+        loadSummary();
+        loadListings();
+    }
+
+    function stopPoll() {
+        if (pollTimer !== null) {
+            clearTimeout(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function resetRefreshState() {
+        refreshSession += 1;
+        stopPoll();
+        refreshing = false;
+        progressChecked = 0;
+        progressTotal = 0;
+    }
+
+    function applyRefreshStatus(status: EcommerceRefreshStatus) {
+        progressChecked = status.checked ?? 0;
+        progressTotal = status.total ?? 0;
+    }
+
+    function schedulePoll(session: number, platformName: string, failures: number) {
+        stopPoll();
+        pollTimer = setTimeout(() => {
+            pollTimer = null;
+            void pollRefreshStatus(session, platformName, failures);
+        }, POLL_INTERVAL_MS);
+    }
+
+    async function finishRefresh(session: number, status: EcommerceRefreshStatus) {
+        try {
+            await Promise.all([loadSummary(), loadListings()]);
+            if (session !== refreshSession) return;
+            if (status.error) {
+                await showAlert(`检查完成，但存在错误：${status.error}`, {
+                    title: '检查结果',
+                    variant: 'warning',
+                });
+            } else {
+                await showAlert(`检查完成：共 ${status.total} 条，更新 ${status.updated} 条`, {
+                    title: '检查结果',
+                    variant: 'success',
+                });
+            }
+        } finally {
+            if (session === refreshSession) {
+                refreshing = false;
+                progressChecked = 0;
+                progressTotal = 0;
+            }
+        }
+    }
+
+    async function pollRefreshStatus(session: number, platformName: string, failures: number) {
+        if (session !== refreshSession) return;
+        let status: EcommerceRefreshStatus;
+        try {
+            status = await ecommerceAPI.refreshStatus(platformName);
+        } catch (err) {
+            if (session !== refreshSession) return;
+            logger.error('查询检查进度失败:', err);
+            const nextFailures = failures + 1;
+            if (nextFailures < MAX_POLL_FAILURES) {
+                schedulePoll(session, platformName, nextFailures);
+                return;
+            }
+            stopPoll();
+            refreshing = false;
+            progressChecked = 0;
+            progressTotal = 0;
+            await showAlert('查询检查进度失败，请稍后重试。', {
+                title: '检查状态',
+                variant: 'error',
+            });
+            return;
+        }
+        if (session !== refreshSession) return;
+        applyRefreshStatus(status);
+        if (status.running) {
+            schedulePoll(session, platformName, 0);
+            return;
+        }
+        stopPoll();
+        await finishRefresh(session, status);
+    }
+
+    async function initRefreshStatus(session: number, platformName: string) {
+        try {
+            const status = await ecommerceAPI.refreshStatus(platformName);
+            if (session !== refreshSession || !status.running) return;
+            refreshing = true;
+            applyRefreshStatus(status);
+            schedulePoll(session, platformName, 0);
+        } catch (err) {
+            logger.error('加载检查状态失败:', err);
+        }
+    }
+
+    async function handleRefresh() {
+        if (refreshing) return;
+        const platformName = platform;
+        const session = ++refreshSession;
+        stopPoll();
+        refreshing = true;
+        progressChecked = 0;
+        progressTotal = 0;
+        try {
+            const result = await ecommerceAPI.refresh(platformName);
+            if (session !== refreshSession) return;
+            if (result.skipped) {
+                refreshing = false;
+                await showAlert('数据接口未配置，请先在系统设置中填写电商平台数据接口。', {
+                    title: '无法检查',
+                    variant: 'warning',
+                });
+                return;
+            }
+            applyRefreshStatus(result);
+            if (result.running) {
+                schedulePoll(session, platformName, 0);
+                return;
+            }
+            await finishRefresh(session, result);
+        } catch (err) {
+            if (session !== refreshSession) return;
+            const message = getErrorMessage(err, '检查失败');
+            logger.error('刷新平台商品失败:', err);
+            refreshing = false;
+            progressChecked = 0;
+            progressTotal = 0;
+            await showAlert(message, { title: '检查失败', variant: 'error' });
+        }
+    }
+
+    function formatPrice(listing: PlatformListing): string {
+        if (listing.price === null) return '—';
+        return listing.price;
+    }
+
+    function formatLocalTime(value: string | null): string {
+        if (!value) return '—';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '—';
+        const year = String(date.getFullYear() % 100).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}/${month}/${day}`;
+    }
+
+    // platform 变化（组件复用时）重新初始化检查状态
+    $effect(() => {
+        const currentPlatform = platform;
+        untrack(() => {
+            resetRefreshState();
+            void initRefreshStatus(refreshSession, currentPlatform);
+        });
+        return () => {
+            refreshSession += 1;
+            stopPoll();
+        };
+    });
+
+    onMount(() => {
+        loadSummary();
+        loadListings();
+        return () => {
+            if (searchDebounce) clearTimeout(searchDebounce);
+        };
+    });
+</script>
+
+<svelte:head>
+    <title>{title} - 平台商品看板</title>
+</svelte:head>
+
+<PageContainer maxWidth="xl">
+    <PageHeader title={title} subtitle={`${nameEn} · 平台商品看板`} showBack>
+        {#snippet actions()}
+            <button
+                type="button"
+                onclick={handleRefresh}
+                disabled={refreshing}
+                class="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+                {refreshing
+                    ? progressTotal > 0
+                        ? `检查中... ${progressChecked}/${progressTotal}`
+                        : '检查中...'
+                    : '立即检查'}
+            </button>
+        {/snippet}
+    </PageHeader>
+
+    <div class="space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {#each summaryCards as card (card.key)}
+                <button
+                    type="button"
+                    onclick={() => selectStatus(card.key)}
+                    class="rounded-lg bg-white p-4 text-left shadow transition-all {statusFilter === card.key
+                        ? 'border border-blue-500 ring-2 ring-blue-500'
+                        : 'border border-gray-200 hover:border-blue-300'}"
+                >
+                    <div class="text-xs text-gray-500">{card.label}</div>
+                    <div class="mt-1 text-2xl font-bold text-gray-900">{card.value}</div>
+                </button>
+            {/each}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <input
+                type="search"
+                bind:value={searchQuery}
+                oninput={handleSearchInput}
+                placeholder="搜索商品 ID / 标题 / 店铺"
+                aria-label="搜索商品 ID / 标题 / 店铺"
+                class="w-full max-w-md rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-300"
+            />
+            <button
+                type="button"
+                onclick={handleReset}
+                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
+            >
+                重置
+            </button>
+        </div>
+
+        {#if error}
+            <div class="rounded-lg bg-white p-8 text-center shadow">
+                <p class="text-sm text-red-600">{error}</p>
+                <button
+                    type="button"
+                    onclick={retryLoad}
+                    class="mt-3 inline-flex h-9 items-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                    重试
+                </button>
+            </div>
+        {:else if loading}
+            <div class="rounded-lg bg-white p-10 text-center text-sm text-gray-400 shadow">
+                加载中...
+            </div>
+        {:else if listings.length === 0}
+            <div class="rounded-lg bg-white p-10 text-center text-sm text-gray-400 shadow">
+                暂无平台商品数据
+            </div>
+        {:else}
+            <div class="overflow-x-auto rounded-lg bg-white shadow">
+                <table class="w-full min-w-[1280px] table-fixed text-sm">
+                    <colgroup>
+                        <col class="w-[8%]" />
+                        <col class="w-[18%]" />
+                        <col class="w-[8%]" />
+                        <col class="w-[19%]" />
+                        <col class="w-[7%]" />
+                        <col class="w-[6%]" />
+                        <col class="w-[6%]" />
+                        <col class="w-[6%]" />
+                        <col class="w-[5%]" />
+                        <col class="w-[6%]" />
+                        <col class="w-[11%]" />
+                    </colgroup>
+                    <thead class="border-b border-gray-200 bg-gray-50 text-sm text-gray-700">
+                        <tr>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">商品ID</th>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">标题</th>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">物品SKU</th>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">物品名称</th>
+                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">售价</th>
+                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">本地库存</th>
+                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">平台库存</th>
+                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">最近销量</th>
+                            <th class="px-2 py-2.5 text-right text-sm font-semibold text-gray-700 whitespace-nowrap">浏览量</th>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">状态</th>
+                            <th class="px-2 py-2.5 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">最后检查</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {#each tableRows as row (row.key)}
+                            {@const item = row.item}
+                            {@const itemLink = row.link}
+                            {@const rowUrl = item.resolved_url || item.url}
+                            {@const statusMeta = STATUS_META[item.link_status] ?? STATUS_META.unknown}
+                            <tr class="hover:bg-gray-50">
+                                {#if row.isFirst}
+                                    <td rowspan={row.rowSpan} class="truncate px-2 py-2 font-mono text-xs text-gray-700">
+                                        {#if rowUrl}
+                                            <a
+                                                href={rowUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="text-blue-600 hover:underline"
+                                            >
+                                                {item.external_id}
+                                            </a>
+                                        {:else}
+                                            <span>{item.external_id}</span>
+                                        {/if}
+                                    </td>
+                                    <td rowspan={row.rowSpan} class="px-2 py-2 text-gray-900">
+                                        {#if item.title}
+                                            {#if rowUrl}
+                                                <a
+                                                    href={rowUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="block truncate hover:text-blue-600 hover:underline"
+                                                    title={item.title}
+                                                >
+                                                    {item.title}
+                                                </a>
+                                            {:else}
+                                                <span class="block truncate" title={item.title}>{item.title}</span>
+                                            {/if}
+                                        {:else}
+                                            <span class="text-gray-400">—</span>
+                                        {/if}
+                                    </td>
+                                {/if}
+                                {#if row.sku}
+                                    {#if itemLink}
+                                        <td class="truncate px-2 py-2">
+                                            <a
+                                                href={`/item/${itemLink.item_id}`}
+                                                class="block truncate font-mono text-blue-600 hover:underline"
+                                                title={itemLink.name || itemLink.sku}
+                                            >
+                                                {itemLink.sku}
+                                            </a>
+                                        </td>
+                                        <td class="px-2 py-2 text-gray-900">
+                                            <span class="block truncate" title={itemLink.name}>{itemLink.name || '—'}</span>
+                                        </td>
+                                    {:else}
+                                        <td class="truncate px-2 py-2 text-gray-500">
+                                            <span class="block truncate" title={getSkuTitle(row.sku)}>
+                                                {getSkuLabel(row.sku)}
+                                            </span>
+                                        </td>
+                                        <td class="truncate px-2 py-2 text-gray-400">—</td>
+                                    {/if}
+                                {:else if itemLink}
+                                    <td class="truncate px-2 py-2">
+                                        <a
+                                            href={`/item/${itemLink.item_id}`}
+                                            class="block truncate font-mono text-blue-600 hover:underline"
+                                            title={itemLink.sku}
+                                        >
+                                            {itemLink.sku}
+                                        </a>
+                                    </td>
+                                    <td class="px-2 py-2 text-gray-900">
+                                        <span class="block truncate" title={itemLink.name}>{itemLink.name || '—'}</span>
+                                    </td>
+                                {:else}
+                                    <td colspan="2" class="px-2 py-2 text-gray-400">未关联</td>
+                                {/if}
+                                <td class="truncate px-2 py-2 text-right text-gray-900">
+                                    {formatPrice(item)}
+                                </td>
+                                <td class="truncate px-2 py-2 text-right text-gray-700">
+                                    {itemLink ? itemLink.total_storage : '—'}
+                                </td>
+                                <td class="truncate px-2 py-2 text-right text-gray-700">
+                                    {row.stock ?? '—'}
+                                </td>
+                                <td class="truncate px-2 py-2 text-right text-gray-700">
+                                    {row.recentSales ?? '—'}
+                                </td>
+                                {#if row.isFirst}
+                                    <td rowspan={row.rowSpan} class="truncate px-2 py-2 text-right text-gray-700">
+                                        {item.views ?? '—'}
+                                    </td>
+                                    <td rowspan={row.rowSpan} class="truncate px-2 py-2 whitespace-nowrap">
+                                        <span
+                                            class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {statusMeta.className}"
+                                        >
+                                            {statusMeta.label}
+                                        </span>
+                                    </td>
+                                    <td rowspan={row.rowSpan} class="truncate px-2 py-2 text-gray-500">
+                                        {formatLocalTime(item.last_checked_at)}
+                                    </td>
+                                {/if}
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+
+        {#if loadingMore}
+            <div class="py-4 text-center text-sm text-gray-400">加载中...</div>
+        {/if}
+        {#if hasMore && !loading && !loadingMore}
+            <div use:observeSentinel class="h-1"></div>
+        {/if}
+    </div>
+</PageContainer>

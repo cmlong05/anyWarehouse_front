@@ -41,7 +41,9 @@
         }
     } = $props();
 
-    let platformLinkCount = $state(untrack(() => data.itemDetail.item.external_links?.length ?? 0));
+    let platformLinkCount = $state(untrack(() =>
+        (data.itemDetail.item.platform_listings?.length ?? 0) + (data.itemDetail.item.reference_links?.length ?? 0)
+    ));
     let associationCount = $state(untrack(() => data.itemDetail.item.associated_items?.length ?? 0));
 
     const isVariantTemplate = $derived(data.itemDetail.item.is_variant_template === true);
@@ -112,7 +114,7 @@
             _itemId = newId;
             currentStorages = [...data.itemDetail.storages];
             currentTotalStorage = data.itemDetail.item.total_storage ?? 0;
-            platformLinkCount = data.itemDetail.item.external_links?.length ?? 0;
+            platformLinkCount = (data.itemDetail.item.platform_listings?.length ?? 0) + (data.itemDetail.item.reference_links?.length ?? 0);
             associationCount = data.itemDetail.item.associated_items?.length ?? 0;
             activeTab = data.itemDetail.item.is_variant_template === true ? 'variants' : 'overview';
             transferFlash = {};
@@ -400,7 +402,8 @@
                             aliexpressUrlSuffix={data.aliexpressUrlSuffix}
                             ebayBaseUrl={data.ebayBaseUrl}
                             ebayUrlSuffix={data.ebayUrlSuffix}
-                            initialLinks={data.itemDetail.item.external_links ?? []}
+                            initialPlatformListings={data.itemDetail.item.platform_listings ?? []}
+                            initialReferenceLinks={data.itemDetail.item.reference_links ?? []}
                             bind:count={platformLinkCount}
                         />
                     {/if}

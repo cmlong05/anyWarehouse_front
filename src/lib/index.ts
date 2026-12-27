@@ -188,8 +188,9 @@ export interface ItemComponent {
     type?: string;
 }
 
-export interface ItemExternalLink {
+export interface ItemReferenceLink {
     id: number;
+    item?: number;
     platform: string;
     link_type: string;
     external_id: string;
@@ -200,10 +201,89 @@ export interface ItemExternalLink {
     updated_at: string;
 }
 
+export type PlatformLinkStatus = 'unknown' | 'valid' | 'out_of_stock' | 'invalid';
+
+export interface ItemPlatformListing {
+    id: number;
+    item: number;
+    listing: number;
+    platform: string;
+    site: string;
+    external_id: string;
+    url: string;
+    link_type: string;
+    label: string;
+    sort_order: number;
+    link_status: PlatformLinkStatus;
+    price: string | null;
+    currency: string;
+    recent_sales: number | null;
+    stock: number | null;
+    views: number | null;
+    last_checked_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PlatformListingItemLink {
+    id: number;
+    item_id: number;
+    sku: string;
+    name: string;
+    total_storage: number;
+    link_type: string;
+    label: string;
+    sort_order: number;
+}
+
+export interface PlatformSku {
+    sku_id: string;
+    sku_code: string;
+    sku_info?: string | null;
+    stock: number | null;
+    recent_sales: number | null;
+}
+
+export interface PlatformListing {
+    id: number;
+    platform: string;
+    site: string;
+    external_id: string;
+    url: string;
+    resolved_url: string;
+    title: string;
+    shop_name: string;
+    price: string | null;
+    currency: string;
+    recent_sales: number | null;
+    stock: number | null;
+    views: number | null;
+    fetched_at: string | null;
+    link_status: PlatformLinkStatus;
+    invalid_reason: string;
+    invalid_since: string | null;
+    last_checked_at: string | null;
+    tracked: boolean;
+    item_count: number;
+    item_links?: PlatformListingItemLink[];
+    skus?: PlatformSku[];
+    created_at: string;
+    updated_at: string;
+}
+
+export interface EcommerceSummary {
+    total: number;
+    valid: number;
+    out_of_stock: number;
+    invalid: number;
+    unknown: number;
+}
+
 export interface Item extends BaseItem  {
     SKU_zite: string;
     SKU_A: string;
-    external_links?: ItemExternalLink[];
+    reference_links?: ItemReferenceLink[];
+    platform_listings?: ItemPlatformListing[];
     description: string;
     item_status?: 'normal' | 'clearance' | 'discontinued';
     image: string;

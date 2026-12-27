@@ -12,6 +12,8 @@ export interface SystemSettingResponse {
     aliexpress_item_url_suffix: string;
     ebay_item_base_url: string;
     ebay_item_url_suffix: string;
+    ecommerce_api_base_url: string;
+    ecommerce_api_token: string;
     purchase_order_shipping_address: string;
     purchase_order_contact_person: string;
     purchase_order_contact_phone: string;
@@ -30,6 +32,8 @@ export interface PIDefaults {
     aliexpress_item_url_suffix: string;
     ebay_item_base_url: string;
     ebay_item_url_suffix: string;
+    ecommerce_api_base_url: string;
+    ecommerce_api_token: string;
     purchase_order_shipping_address: string;
     purchase_order_contact_person: string;
     purchase_order_contact_phone: string;
@@ -45,6 +49,8 @@ export interface SystemSettingUpdateRequest {
     aliexpress_item_url_suffix?: string;
     ebay_item_base_url?: string;
     ebay_item_url_suffix?: string;
+    ecommerce_api_base_url?: string;
+    ecommerce_api_token?: string;
     purchase_order_shipping_address?: string;
     purchase_order_contact_person?: string;
     purchase_order_contact_phone?: string;

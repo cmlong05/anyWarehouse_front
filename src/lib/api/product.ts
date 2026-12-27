@@ -2,8 +2,9 @@
  * 产品相关 API
  */
 import { BaseAPI, apiClient } from './base';
-import type { 
+import type {
     Item,
+    ItemReferenceLink,
     Component,
     ComponentDetail,
     ComponentCreateRequest,
@@ -228,9 +229,9 @@ export const componentAPI = new ComponentAPI();
 export const itemBOMAPI = new ItemBOMAPI();
 export const attributeAPI = new AttributeAPI();
 
-// ========== External Link API ==========
+// ========== Reference Link API ==========
 
-export interface ExternalLinkCreatePayload {
+export interface ReferenceLinkCreatePayload {
     item: number;
     platform: string;
     link_type: string;
@@ -240,21 +241,21 @@ export interface ExternalLinkCreatePayload {
     sort_order?: number;
 }
 
-export interface ExternalLinkUpdatePayload extends Partial<Omit<ExternalLinkCreatePayload, 'item'>> {}
+export interface ReferenceLinkUpdatePayload extends Partial<Omit<ReferenceLinkCreatePayload, 'item'>> {}
 
-export class ExternalLinkAPI {
+export class ReferenceLinkAPI {
     private client = apiClient;
-    private readonly basePath = '/product/external-links/';
+    private readonly basePath = '/product/reference-links/';
 
-    listByItem(itemId: number): Promise<import('$lib/index').ItemExternalLink[]> {
+    listByItem(itemId: number): Promise<ItemReferenceLink[]> {
         return this.client.get(this.basePath, { item_id: String(itemId) });
     }
 
-    create(data: ExternalLinkCreatePayload): Promise<import('$lib/index').ItemExternalLink> {
+    create(data: ReferenceLinkCreatePayload): Promise<ItemReferenceLink> {
         return this.client.post(this.basePath, data);
     }
 
-    update(id: number, data: ExternalLinkUpdatePayload): Promise<import('$lib/index').ItemExternalLink> {
+    update(id: number, data: ReferenceLinkUpdatePayload): Promise<ItemReferenceLink> {
         return this.client.patch(`${this.basePath}${id}/`, data);
     }
 
@@ -263,4 +264,4 @@ export class ExternalLinkAPI {
     }
 }
 
-export const externalLinkAPI = new ExternalLinkAPI();
+export const referenceLinkAPI = new ReferenceLinkAPI();

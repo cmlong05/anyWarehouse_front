@@ -1,4 +1,4 @@
-<!-- 物料外部链接标签页 -->
+<!-- 物料销售平台标签页 -->
 <!--
 被依赖：
 - `routes/item/[slug]/+page.svelte`
@@ -6,8 +6,8 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import { logger } from '$lib/logger';
-    import type { ItemExternalLink } from '$lib';
-    import { externalLinkAPI } from '$lib/api';
+    import type { ItemPlatformListing, ItemReferenceLink } from '$lib';
+    import { itemPlatformListingAPI, referenceLinkAPI } from '$lib/api';
     import { hasChangedFields } from '$lib/utils';
     import { showAlert, showConfirm } from '$lib/stores/dialog.svelte';
     import { BaseModal } from '$lib/components/modal';
@@ -15,7 +15,7 @@
     import Plus from 'lucide-svelte/icons/plus';
     import Svelecte from 'svelecte';
 
-    const PLATFORM_OPTIONS = [
+    const REFERENCE_PLATFORM_OPTIONS = [
         { value: 'aliexpress', label: 'AliExpress' },
         { value: 'ebay', label: 'eBay' },
         { value: 'amazon', label: 'Amazon' },
@@ -24,7 +24,7 @@
         { value: 'jd', label: 'JD' },
         { value: 'other', label: 'Other' },
     ];
-    const LINK_TYPE_OPTIONS = [
+    const REFERENCE_LINK_TYPE_OPTIONS = [
         { value: 'own', label: '自家店铺' },
         { value: 'reference', label: '参考链接' },
         { value: 'competitor', label: '竞品' },
@@ -35,13 +35,34 @@
         competitor: 'border-rose-200 bg-rose-50 text-rose-700',
     };
 
+    const ECOMMERCE_PLATFORM_OPTIONS = [
+        { value: 'aliexpress', label: '速卖通' },
+        { value: 'ebay', label: 'eBay' },
+    ];
+    const ECOMMERCE_LINK_TYPE_OPTIONS = [
+        { value: 'own', label: '自有' },
+        { value: 'reference', label: '参考' },
+        { value: 'competitor', label: '竞品' },
+    ];
+
+    function getEcommercePlatformLabel(platform: string): string {
+        if (platform === 'aliexpress') return '速卖通 / AliExpress';
+        if (platform === 'ebay') return 'eBay';
+        return platform;
+    }
+
+    function getEcommerceLinkTypeLabel(linkType: string): string {
+        return ECOMMERCE_LINK_TYPE_OPTIONS.find((o) => o.value === linkType)?.label ?? linkType;
+    }
+
     let {
         itemId,
         aliexpressBaseUrl = '',
         aliexpressUrlSuffix = '',
         ebayBaseUrl = '',
         ebayUrlSuffix = '',
-        initialLinks = [],
+        initialPlatformListings = [],
+        initialReferenceLinks = [],
         count = $bindable(0),
     }: {
         itemId: number;
@@ -49,44 +70,58 @@
         aliexpressUrlSuffix?: string;
         ebayBaseUrl?: string;
         ebayUrlSuffix?: string;
-        initialLinks?: ItemExternalLink[];
+        initialPlatformListings?: ItemPlatformListing[];
+        initialReferenceLinks?: ItemReferenceLink[];
         count?: number;
     } = $props();
 
-    let externalLinks = $state<ItemExternalLink[]>(untrack(() => initialLinks));
-    let newLink = $state({ platform: 'aliexpress', link_type: 'own', external_id: '', url: '', label: '' });
-    let addingLink = $state(false);
-    let showAddForm = $state(false);
-    let initialNewLink = $state({ platform: 'aliexpress', link_type: 'own', external_id: '', url: '', label: '' });
-    const formFields = ['platform', 'link_type', 'external_id', 'url', 'label'] as const;
-    let showDeleteConfirm = $state(false);
-    let deletingLink = $state(false);
-    let linkToDelete = $state<ItemExternalLink | null>(null);
+    // ========== 电商平台商品 ==========
+    let platformListings = $state<ItemPlatformListing[]>(untrack(() => initialPlatformListings));
+    let newPlatformLink = $state({
+        platform: 'aliexpress',
+        link_type: 'own',
+        external_id: '',
+        url: '',
+        label: '',
+    });
+    let initialNewPlatformLink = $state({
+        platform: 'aliexpress',
+        link_type: 'own',
+        external_id: '',
+        url: '',
+        label: '',
+    });
+    const platformFormFields = ['platform', 'link_type', 'external_id', 'url', 'label'] as const;
+    let addingPlatformLink = $state(false);
+    let showAddPlatformForm = $state(false);
+    let showDeletePlatformConfirm = $state(false);
+    let deletingPlatformLink = $state(false);
+    let platformLinkToDelete = $state<ItemPlatformListing | null>(null);
 
-    const isAddFormDirty = $derived(
-        hasChangedFields(newLink, initialNewLink, formFields)
+    const isPlatformAddFormDirty = $derived(
+        hasChangedFields(newPlatformLink, initialNewPlatformLink, platformFormFields)
     );
 
-    function resetNewLink() {
-        newLink = { platform: 'aliexpress', link_type: 'own', external_id: '', url: '', label: '' };
-        initialNewLink = { ...newLink };
+    function resetNewPlatformLink() {
+        newPlatformLink = { platform: 'aliexpress', link_type: 'own', external_id: '', url: '', label: '' };
+        initialNewPlatformLink = { ...newPlatformLink };
     }
 
-    function openAddForm() {
-        resetNewLink();
-        showAddForm = true;
+    function openAddPlatformForm() {
+        resetNewPlatformLink();
+        showAddPlatformForm = true;
     }
 
-    function closeAddForm() {
-        showAddForm = false;
-        resetNewLink();
+    function closeAddPlatformForm() {
+        showAddPlatformForm = false;
+        resetNewPlatformLink();
     }
 
-    async function requestCloseAddForm() {
-        if (addingLink) {
+    async function requestCloseAddPlatformForm() {
+        if (addingPlatformLink) {
             return;
         }
-        if (isAddFormDirty) {
+        if (isPlatformAddFormDirty) {
             const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
                 title: '放弃修改',
                 variant: 'warning',
@@ -95,14 +130,123 @@
                 return;
             }
         }
-        closeAddForm();
+        closeAddPlatformForm();
+    }
+
+    async function handleAddPlatformLink() {
+        if (!newPlatformLink.external_id.trim()) return;
+        addingPlatformLink = true;
+        try {
+            const created = await itemPlatformListingAPI.create({
+                item: itemId,
+                platform: newPlatformLink.platform,
+                external_id: newPlatformLink.external_id.trim(),
+                url: newPlatformLink.url.trim(),
+                link_type: newPlatformLink.link_type,
+                label: newPlatformLink.label.trim(),
+                sort_order: platformListings.length,
+            });
+            platformListings = [...platformListings, created];
+            closeAddPlatformForm();
+        } catch (e) {
+            logger.error('添加电商平台商品失败:', e);
+            await showAlert('添加失败，请检查填写内容', { title: '添加失败', variant: 'error' });
+        } finally {
+            addingPlatformLink = false;
+        }
+    }
+
+    function handleDeletePlatformLink(id: number) {
+        const link = platformListings.find((l) => l.id === id);
+        if (!link) return;
+        platformLinkToDelete = link;
+        showDeletePlatformConfirm = true;
+    }
+
+    async function confirmDeletePlatformLink() {
+        if (!platformLinkToDelete) return;
+        deletingPlatformLink = true;
+        try {
+            await itemPlatformListingAPI.delete(platformLinkToDelete.id);
+            platformListings = platformListings.filter((l) => l.id !== platformLinkToDelete!.id);
+            showDeletePlatformConfirm = false;
+            platformLinkToDelete = null;
+        } catch (e) {
+            logger.error('删除电商平台商品关联失败:', e);
+            await showAlert('删除失败，请稍后重试', { title: '删除失败', variant: 'error' });
+        } finally {
+            deletingPlatformLink = false;
+        }
+    }
+
+    function cancelDeletePlatformLink() {
+        showDeletePlatformConfirm = false;
+        platformLinkToDelete = null;
+    }
+
+    // ========== 参考/竞品链接 ==========
+    let referenceLinks = $state<ItemReferenceLink[]>(untrack(() => initialReferenceLinks));
+    let newReferenceLink = $state({
+        platform: 'aliexpress',
+        link_type: 'own',
+        external_id: '',
+        url: '',
+        label: '',
+    });
+    let initialNewReferenceLink = $state({
+        platform: 'aliexpress',
+        link_type: 'own',
+        external_id: '',
+        url: '',
+        label: '',
+    });
+    const referenceFormFields = ['platform', 'link_type', 'external_id', 'url', 'label'] as const;
+    let addingReferenceLink = $state(false);
+    let showAddReferenceForm = $state(false);
+    let showDeleteReferenceConfirm = $state(false);
+    let deletingReferenceLink = $state(false);
+    let referenceLinkToDelete = $state<ItemReferenceLink | null>(null);
+
+    const isReferenceAddFormDirty = $derived(
+        hasChangedFields(newReferenceLink, initialNewReferenceLink, referenceFormFields)
+    );
+
+    function resetNewReferenceLink() {
+        newReferenceLink = { platform: 'aliexpress', link_type: 'own', external_id: '', url: '', label: '' };
+        initialNewReferenceLink = { ...newReferenceLink };
+    }
+
+    function openAddReferenceForm() {
+        resetNewReferenceLink();
+        showAddReferenceForm = true;
+    }
+
+    function closeAddReferenceForm() {
+        showAddReferenceForm = false;
+        resetNewReferenceLink();
+    }
+
+    async function requestCloseAddReferenceForm() {
+        if (addingReferenceLink) {
+            return;
+        }
+        if (isReferenceAddFormDirty) {
+            const confirmed = await showConfirm('当前有未提交的修改，确定关闭吗？', {
+                title: '放弃修改',
+                variant: 'warning',
+            });
+            if (!confirmed) {
+                return;
+            }
+        }
+        closeAddReferenceForm();
     }
 
     $effect(() => {
-        count = externalLinks.length;
+        count = platformListings.length + referenceLinks.length;
     });
 
-    function getPlatformLinkUrl(link: ItemExternalLink): string {
+    function getPlatformLinkUrl(link: { platform: string; external_id: string; url: string }): string {
         if (link.url) return link.url;
         if (link.platform === 'aliexpress' && link.external_id) {
             const base = aliexpressBaseUrl.trim();
@@ -119,203 +263,356 @@
         return '#';
     }
 
-    async function handleAddLink() {
-        if (!newLink.external_id && !newLink.url) return;
-        addingLink = true;
+    async function handleAddReferenceLink() {
+        if (!newReferenceLink.external_id && !newReferenceLink.url) return;
+        addingReferenceLink = true;
         try {
-            const created = await externalLinkAPI.create({
+            const created = await referenceLinkAPI.create({
                 item: itemId,
-                platform: newLink.platform,
-                link_type: newLink.link_type,
-                external_id: newLink.external_id.trim(),
-                url: newLink.url.trim(),
-                label: newLink.label.trim(),
-                sort_order: externalLinks.length,
+                platform: newReferenceLink.platform,
+                link_type: newReferenceLink.link_type,
+                external_id: newReferenceLink.external_id.trim(),
+                url: newReferenceLink.url.trim(),
+                label: newReferenceLink.label.trim(),
+                sort_order: referenceLinks.length,
             });
-            externalLinks = [...externalLinks, created];
-            closeAddForm();
+            referenceLinks = [...referenceLinks, created];
+            closeAddReferenceForm();
         } catch (e) {
-            logger.error('添加外部链接失败:', e);
+            logger.error('添加参考/竞品链接失败:', e);
             await showAlert('添加失败，请检查填写内容', { title: '添加失败', variant: 'error' });
         } finally {
-            addingLink = false;
+            addingReferenceLink = false;
         }
     }
 
-    async function handleDeleteLink(id: number) {
-        const link = externalLinks.find((l) => l.id === id);
+    function handleDeleteReferenceLink(id: number) {
+        const link = referenceLinks.find((l) => l.id === id);
         if (!link) return;
-        linkToDelete = link;
-        showDeleteConfirm = true;
+        referenceLinkToDelete = link;
+        showDeleteReferenceConfirm = true;
     }
 
-    async function confirmDeleteLink() {
-        if (!linkToDelete) return;
-        deletingLink = true;
+    async function confirmDeleteReferenceLink() {
+        if (!referenceLinkToDelete) return;
+        deletingReferenceLink = true;
         try {
-            await externalLinkAPI.delete(linkToDelete.id);
-            externalLinks = externalLinks.filter((l) => l.id !== linkToDelete!.id);
-            showDeleteConfirm = false;
-            linkToDelete = null;
+            await referenceLinkAPI.delete(referenceLinkToDelete.id);
+            referenceLinks = referenceLinks.filter((l) => l.id !== referenceLinkToDelete!.id);
+            showDeleteReferenceConfirm = false;
+            referenceLinkToDelete = null;
         } catch (e) {
-            logger.error('删除外部链接失败:', e);
+            logger.error('删除参考/竞品链接失败:', e);
             await showAlert('删除失败，请稍后重试', { title: '删除失败', variant: 'error' });
         } finally {
-            deletingLink = false;
+            deletingReferenceLink = false;
         }
     }
 
-    function cancelDeleteLink() {
-        showDeleteConfirm = false;
-        linkToDelete = null;
+    function cancelDeleteReferenceLink() {
+        showDeleteReferenceConfirm = false;
+        referenceLinkToDelete = null;
     }
 </script>
 
-<div class="space-y-5">
-    <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-gray-900">外部平台链接</h2>
-        <button
-            type="button"
-            onclick={openAddForm}
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-        >
-            <Plus class="h-4 w-4" />
-            添加链接
-        </button>
+<div class="space-y-8">
+    <!-- 电商平台商品 -->
+    <div class="space-y-5">
+        <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold text-gray-900">电商平台商品</h2>
+            <button
+                type="button"
+                onclick={openAddPlatformForm}
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+            >
+                <Plus class="h-4 w-4" />
+                添加商品
+            </button>
+        </div>
+
+        {#if platformListings.length > 0}
+            <div class="space-y-2">
+                {#each platformListings as link (link.id)}
+                    {@const linkUrl = getPlatformLinkUrl(link)}
+                    {@const colorClass = LINK_TYPE_COLORS[link.link_type] ?? 'border-gray-200 bg-gray-50 text-gray-700'}
+                    <div class="flex items-center gap-2 rounded-lg border px-3 py-2 {colorClass}">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-medium uppercase tracking-wide opacity-60">{getEcommercePlatformLabel(link.platform)}</span>
+                                <span class="text-xs opacity-50">·</span>
+                                <span class="text-xs opacity-60">{getEcommerceLinkTypeLabel(link.link_type)}</span>
+                                {#if link.label}
+                                    <span class="text-xs opacity-80">{link.label}</span>
+                                {/if}
+                            </div>
+                            <div class="mt-0.5 text-sm font-medium truncate">
+                                {#if linkUrl !== '#'}
+                                    <a href={linkUrl} target="_blank" rel="noopener noreferrer" class="hover:underline">
+                                        {link.external_id || link.url} ↗
+                                    </a>
+                                {:else}
+                                    <span>{link.external_id || link.url}</span>
+                                {/if}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onclick={() => handleDeletePlatformLink(link.id)}
+                            class="shrink-0 p-1 text-current opacity-40 hover:opacity-80 transition-opacity"
+                            aria-label="删除"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                {/each}
+            </div>
+        {:else}
+            <div class="text-center py-8 bg-gray-50 rounded-lg text-gray-400 text-sm">
+                暂无电商平台商品，点击右上角"添加商品"
+            </div>
+        {/if}
     </div>
 
-    {#if externalLinks.length > 0}
-        <div class="space-y-2">
-            {#each externalLinks as link (link.id)}
-                {@const linkUrl = getPlatformLinkUrl(link)}
-                {@const colorClass = LINK_TYPE_COLORS[link.link_type] ?? 'border-gray-200 bg-gray-50 text-gray-700'}
-                <div class="flex items-center gap-2 rounded-lg border px-3 py-2 {colorClass}">
-                    <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-xs font-medium uppercase tracking-wide opacity-60">{link.platform}</span>
-                            <span class="text-xs opacity-50">·</span>
-                            <span class="text-xs opacity-60">{LINK_TYPE_OPTIONS.find(o => o.value === link.link_type)?.label ?? link.link_type}</span>
-                            {#if link.label}
-                                <span class="text-xs opacity-80">{link.label}</span>
-                            {/if}
+    <!-- 参考/竞品链接 -->
+    <div class="space-y-5">
+        <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold text-gray-900">参考/竞品链接</h2>
+            <button
+                type="button"
+                onclick={openAddReferenceForm}
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+            >
+                <Plus class="h-4 w-4" />
+                添加链接
+            </button>
+        </div>
+
+        {#if referenceLinks.length > 0}
+            <div class="space-y-2">
+                {#each referenceLinks as link (link.id)}
+                    {@const linkUrl = getPlatformLinkUrl(link)}
+                    {@const colorClass = LINK_TYPE_COLORS[link.link_type] ?? 'border-gray-200 bg-gray-50 text-gray-700'}
+                    <div class="flex items-center gap-2 rounded-lg border px-3 py-2 {colorClass}">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-medium uppercase tracking-wide opacity-60">{link.platform}</span>
+                                <span class="text-xs opacity-50">·</span>
+                                <span class="text-xs opacity-60">{REFERENCE_LINK_TYPE_OPTIONS.find(o => o.value === link.link_type)?.label ?? link.link_type}</span>
+                                {#if link.label}
+                                    <span class="text-xs opacity-80">{link.label}</span>
+                                {/if}
+                            </div>
+                            <div class="mt-0.5 text-sm font-medium truncate">
+                                {#if linkUrl !== '#'}
+                                    <a href={linkUrl} target="_blank" rel="noopener noreferrer" class="hover:underline">
+                                        {link.external_id || link.url} ↗
+                                    </a>
+                                {:else}
+                                    <span>{link.external_id || link.url}</span>
+                                {/if}
+                            </div>
                         </div>
-                        <div class="mt-0.5 text-sm font-medium truncate">
-                            {#if linkUrl !== '#'}
-                                <a href={linkUrl} target="_blank" rel="noopener noreferrer" class="hover:underline">
-                                    {link.external_id || link.url} ↗
-                                </a>
-                            {:else}
-                                <span>{link.external_id || link.url}</span>
-                            {/if}
-                        </div>
+                        <button
+                            type="button"
+                            onclick={() => handleDeleteReferenceLink(link.id)}
+                            class="shrink-0 p-1 text-current opacity-40 hover:opacity-80 transition-opacity"
+                            aria-label="删除"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     </div>
-                    <button
-                        type="button"
-                        onclick={() => handleDeleteLink(link.id)}
-                        class="shrink-0 p-1 text-current opacity-40 hover:opacity-80 transition-opacity"
-                        aria-label="删除"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-            {/each}
-        </div>
-    {:else}
-        <div class="text-center py-8 bg-gray-50 rounded-lg text-gray-400 text-sm">
-            暂无外部链接，点击右上角"添加链接"
-        </div>
-    {/if}
+                {/each}
+            </div>
+        {:else}
+            <div class="text-center py-8 bg-gray-50 rounded-lg text-gray-400 text-sm">
+                暂无参考/竞品链接，点击右上角"添加链接"
+            </div>
+        {/if}
+    </div>
 </div>
 
 <BaseModal
-    open={showAddForm}
-    title="添加外部链接"
+    open={showAddPlatformForm}
+    title="添加电商平台商品"
     size="md"
-    busy={addingLink}
-    onClose={requestCloseAddForm}
+    busy={addingPlatformLink}
+    onClose={requestCloseAddPlatformForm}
 >
-            <div class="px-5 py-4 space-y-4">
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label for="new-link-type" class="block text-xs font-medium text-gray-600 mb-1">类型</label>
-                        <Svelecte
-                            inputId="new-link-type"
-                            options={LINK_TYPE_OPTIONS}
-                            bind:value={newLink.link_type}
-                            valueField="value"
-                            labelField="label"
-                            searchable={false}
-                        />
-                    </div>
-                    <div>
-                        <label for="new-link-platform" class="block text-xs font-medium text-gray-600 mb-1">平台</label>
-                        <Svelecte
-                            inputId="new-link-platform"
-                            options={PLATFORM_OPTIONS}
-                            bind:value={newLink.platform}
-                            valueField="value"
-                            labelField="label"
-                            searchable={false}
-                        />
-                    </div>
-                </div>
-                <div>
-                    <label for="new-link-eid" class="block text-xs font-medium text-gray-600 mb-1">外部 ID（例如 AliExpress 商品号）</label>
-                    <input
-                        id="new-link-eid"
-                        type="text"
-                        bind:value={newLink.external_id}
-                        placeholder="如 1005001234567890"
-                        class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
-                    />
-                </div>
-                <div>
-                    <label for="new-link-url" class="block text-xs font-medium text-gray-600 mb-1">完整 URL（可选，无需填 ID 时直接填链接）</label>
-                    <input
-                        id="new-link-url"
-                        type="url"
-                        bind:value={newLink.url}
-                        placeholder="https://..."
-                        class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
-                    />
-                </div>
-                <div>
-                    <label for="new-link-label" class="block text-xs font-medium text-gray-600 mb-1">备注（选填）</label>
-                    <input
-                        id="new-link-label"
-                        type="text"
-                        bind:value={newLink.label}
-                        placeholder="店铺名、竞品品牌等"
-                        class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
-                    />
-                </div>
+    <div class="px-5 py-4 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+            <div>
+                <label for="new-platform-link-type" class="block text-xs font-medium text-gray-600 mb-1">类型</label>
+                <Svelecte
+                    inputId="new-platform-link-type"
+                    options={ECOMMERCE_LINK_TYPE_OPTIONS}
+                    bind:value={newPlatformLink.link_type}
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                />
             </div>
+            <div>
+                <label for="new-platform-link-platform" class="block text-xs font-medium text-gray-600 mb-1">平台</label>
+                <Svelecte
+                    inputId="new-platform-link-platform"
+                    options={ECOMMERCE_PLATFORM_OPTIONS}
+                    bind:value={newPlatformLink.platform}
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                />
+            </div>
+        </div>
+        <div>
+            <label for="new-platform-link-eid" class="block text-xs font-medium text-gray-600 mb-1">商品 ID（必填）</label>
+            <input
+                id="new-platform-link-eid"
+                type="text"
+                bind:value={newPlatformLink.external_id}
+                placeholder="如 1005001234567890"
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+        <div>
+            <label for="new-platform-link-url" class="block text-xs font-medium text-gray-600 mb-1">完整 URL（选填）</label>
+            <input
+                id="new-platform-link-url"
+                type="url"
+                bind:value={newPlatformLink.url}
+                placeholder="https://..."
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+        <div>
+            <label for="new-platform-link-label" class="block text-xs font-medium text-gray-600 mb-1">备注（选填）</label>
+            <input
+                id="new-platform-link-label"
+                type="text"
+                bind:value={newPlatformLink.label}
+                placeholder="店铺名、备注等"
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+    </div>
 
     {#snippet footer()}
-            <div class="flex justify-end gap-2 px-5 py-4">
-                <button
-                    type="button"
-                    onclick={() => void requestCloseAddForm()}
-                    disabled={addingLink}
-                    class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >取消</button>
-                <button
-                    type="button"
-                    onclick={handleAddLink}
-                    disabled={addingLink || (!newLink.external_id && !newLink.url)}
-                    class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                >{addingLink ? '保存中...' : '保存'}</button>
+        <div class="flex justify-end gap-2 px-5 py-4">
+            <button
+                type="button"
+                onclick={() => void requestCloseAddPlatformForm()}
+                disabled={addingPlatformLink}
+                class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >取消</button>
+            <button
+                type="button"
+                onclick={handleAddPlatformLink}
+                disabled={addingPlatformLink || !newPlatformLink.external_id.trim()}
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >{addingPlatformLink ? '保存中...' : '保存'}</button>
+        </div>
+    {/snippet}
+</BaseModal>
+
+<BaseModal
+    open={showAddReferenceForm}
+    title="添加参考/竞品链接"
+    size="md"
+    busy={addingReferenceLink}
+    onClose={requestCloseAddReferenceForm}
+>
+    <div class="px-5 py-4 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+            <div>
+                <label for="new-link-type" class="block text-xs font-medium text-gray-600 mb-1">类型</label>
+                <Svelecte
+                    inputId="new-link-type"
+                    options={REFERENCE_LINK_TYPE_OPTIONS}
+                    bind:value={newReferenceLink.link_type}
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                />
             </div>
+            <div>
+                <label for="new-link-platform" class="block text-xs font-medium text-gray-600 mb-1">平台</label>
+                <Svelecte
+                    inputId="new-link-platform"
+                    options={REFERENCE_PLATFORM_OPTIONS}
+                    bind:value={newReferenceLink.platform}
+                    valueField="value"
+                    labelField="label"
+                    searchable={false}
+                />
+            </div>
+        </div>
+        <div>
+            <label for="new-link-eid" class="block text-xs font-medium text-gray-600 mb-1">外部 ID（例如 AliExpress 商品号）</label>
+            <input
+                id="new-link-eid"
+                type="text"
+                bind:value={newReferenceLink.external_id}
+                placeholder="如 1005001234567890"
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+        <div>
+            <label for="new-link-url" class="block text-xs font-medium text-gray-600 mb-1">完整 URL（可选，无需填 ID 时直接填链接）</label>
+            <input
+                id="new-link-url"
+                type="url"
+                bind:value={newReferenceLink.url}
+                placeholder="https://..."
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+        <div>
+            <label for="new-link-label" class="block text-xs font-medium text-gray-600 mb-1">备注（选填）</label>
+            <input
+                id="new-link-label"
+                type="text"
+                bind:value={newReferenceLink.label}
+                placeholder="店铺名、竞品品牌等"
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+            />
+        </div>
+    </div>
+
+    {#snippet footer()}
+        <div class="flex justify-end gap-2 px-5 py-4">
+            <button
+                type="button"
+                onclick={() => void requestCloseAddReferenceForm()}
+                disabled={addingReferenceLink}
+                class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >取消</button>
+            <button
+                type="button"
+                onclick={handleAddReferenceLink}
+                disabled={addingReferenceLink || (!newReferenceLink.external_id && !newReferenceLink.url)}
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >{addingReferenceLink ? '保存中...' : '保存'}</button>
+        </div>
     {/snippet}
 </BaseModal>
 
 <DeleteConfirmModal
-    show={showDeleteConfirm}
-    title="确认删除外部链接"
-    itemName={linkToDelete?.external_id || linkToDelete?.url || ''}
-    deleting={deletingLink}
-    onCancel={cancelDeleteLink}
-    onConfirm={confirmDeleteLink}
+    show={showDeletePlatformConfirm}
+    title="确认删除电商平台商品关联"
+    itemName={platformLinkToDelete?.external_id || platformLinkToDelete?.url || ''}
+    deleting={deletingPlatformLink}
+    onCancel={cancelDeletePlatformLink}
+    onConfirm={confirmDeletePlatformLink}
+/>
+
+<DeleteConfirmModal
+    show={showDeleteReferenceConfirm}
+    title="确认删除参考/竞品链接"
+    itemName={referenceLinkToDelete?.external_id || referenceLinkToDelete?.url || ''}
+    deleting={deletingReferenceLink}
+    onCancel={cancelDeleteReferenceLink}
+    onConfirm={confirmDeleteReferenceLink}
 />

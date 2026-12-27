@@ -18,10 +18,14 @@
     let aliexpressUrlSuffix = $state('');
     let ebayBaseUrl = $state('');
     let ebayUrlSuffix = $state('');
+    let ecommerceApiBaseUrl = $state('');
+    let ecommerceApiToken = $state('');
     let savedAliexpressBaseUrl = $state('');
     let savedAliexpressUrlSuffix = $state('');
     let savedEbayBaseUrl = $state('');
     let savedEbayUrlSuffix = $state('');
+    let savedEcommerceApiBaseUrl = $state('');
+    let savedEcommerceApiToken = $state('');
     let aliexpressSampleId = $state('1005001234567890');
     let ebaySampleId = $state('123456789012');
     let updatedAt = $state('');
@@ -37,16 +41,21 @@
     const trimmedEbay = $derived(ebayBaseUrl.trim());
     const trimmedAliexpressSuffix = $derived(aliexpressUrlSuffix.trim());
     const trimmedEbaySuffix = $derived(ebayUrlSuffix.trim());
+    const trimmedEcommerceBaseUrl = $derived(ecommerceApiBaseUrl.trim());
+    const trimmedEcommerceToken = $derived(ecommerceApiToken.trim());
     const aliexpressUrlError = $derived(validateUrl(trimmedAliexpress));
     const ebayUrlError = $derived(validateUrl(trimmedEbay));
+    const ecommerceBaseUrlError = $derived(validateUrl(trimmedEcommerceBaseUrl));
 
     const isDirty = $derived(
         trimmedAliexpress !== savedAliexpressBaseUrl ||
         trimmedAliexpressSuffix !== savedAliexpressUrlSuffix ||
         trimmedEbay !== savedEbayBaseUrl ||
-        trimmedEbaySuffix !== savedEbayUrlSuffix
+        trimmedEbaySuffix !== savedEbayUrlSuffix ||
+        trimmedEcommerceBaseUrl !== savedEcommerceApiBaseUrl ||
+        trimmedEcommerceToken !== savedEcommerceApiToken
     );
-    const canSave = $derived(loaded && isDirty && !aliexpressUrlError && !ebayUrlError && !saving);
+    const canSave = $derived(loaded && isDirty && !aliexpressUrlError && !ebayUrlError && !ecommerceBaseUrlError && !saving);
 
     function buildPreviewUrl(base: string, externalId: string, urlError: string | null, suffix: string = ''): string {
         const id = externalId.trim();
@@ -67,6 +76,8 @@
         aliexpressUrlSuffix = savedAliexpressUrlSuffix;
         ebayBaseUrl = savedEbayBaseUrl;
         ebayUrlSuffix = savedEbayUrlSuffix;
+        ecommerceApiBaseUrl = savedEcommerceApiBaseUrl;
+        ecommerceApiToken = savedEcommerceApiToken;
         error = null;
         success = null;
     }
@@ -87,6 +98,10 @@
             savedEbayBaseUrl = ebayBaseUrl.trim();
             ebayUrlSuffix = data.ebay_item_url_suffix || '';
             savedEbayUrlSuffix = ebayUrlSuffix.trim();
+            ecommerceApiBaseUrl = data.ecommerce_api_base_url || '';
+            savedEcommerceApiBaseUrl = ecommerceApiBaseUrl.trim();
+            ecommerceApiToken = data.ecommerce_api_token || '';
+            savedEcommerceApiToken = ecommerceApiToken.trim();
             updatedAt = data.updated_at || '';
             updatedBy = data.updated_by_username || '-';
             loaded = true;
@@ -117,6 +132,12 @@
         if (trimmedEbaySuffix !== savedEbayUrlSuffix) {
             payload.ebay_item_url_suffix = trimmedEbaySuffix;
         }
+        if (trimmedEcommerceBaseUrl !== savedEcommerceApiBaseUrl) {
+            payload.ecommerce_api_base_url = trimmedEcommerceBaseUrl;
+        }
+        if (trimmedEcommerceToken !== savedEcommerceApiToken) {
+            payload.ecommerce_api_token = trimmedEcommerceToken;
+        }
         if (Object.keys(payload).length === 0) return;
 
         saving = true;
@@ -132,6 +153,10 @@
             savedEbayBaseUrl = ebayBaseUrl.trim();
             ebayUrlSuffix = data.ebay_item_url_suffix || '';
             savedEbayUrlSuffix = ebayUrlSuffix.trim();
+            ecommerceApiBaseUrl = data.ecommerce_api_base_url || '';
+            savedEcommerceApiBaseUrl = ecommerceApiBaseUrl.trim();
+            ecommerceApiToken = data.ecommerce_api_token || '';
+            savedEcommerceApiToken = ecommerceApiToken.trim();
             updatedAt = data.updated_at || updatedAt;
             updatedBy = data.updated_by_username || updatedBy;
             success = '平台链接设置已保存';
@@ -151,7 +176,7 @@
 <div class="max-w-4xl mx-auto p-4 sm:p-6">
     <div class="mb-6">
         <h1 class="text-2xl font-bold text-gray-900">平台链接设置</h1>
-        <p class="text-sm text-gray-600 mt-1">配置各平台的基础 URL，用于 external_id 的自动拼接。</p>
+        <p class="text-sm text-gray-600 mt-1">配置各平台的基础 URL 与电商平台数据接口，用于 external_id 的自动拼接和平台商品数据检查。</p>
     </div>
 
     {#if loading}
@@ -335,6 +360,52 @@
                 </div>
             </div>
 
+            <!-- 电商平台数据接口 -->
+            <div class="rounded-lg bg-white shadow p-4 sm:p-6 space-y-4">
+                <h2 class="text-base font-semibold text-gray-800">电商平台数据接口</h2>
+                <div>
+                    <label for="ecommerceApiBaseUrl" class="block text-sm text-gray-700 mb-1">基础 URL</label>
+                    <input
+                        id="ecommerceApiBaseUrl"
+                        type="url"
+                        inputmode="url"
+                        autocomplete="off"
+                        spellcheck="false"
+                        class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-1 {ecommerceBaseUrlError
+                            ? 'border-red-400 focus:ring-red-300'
+                            : 'border-gray-300 focus:ring-blue-300'}"
+                        bind:value={ecommerceApiBaseUrl}
+                        oninput={handleInput}
+                        placeholder="https://api.example.com"
+                        aria-invalid={ecommerceBaseUrlError ? 'true' : 'false'}
+                        aria-describedby="ecommerceApiHelp ecommerceApiError"
+                    />
+                    {#if ecommerceBaseUrlError}
+                        <p id="ecommerceApiError" class="mt-1 text-xs text-red-600">{ecommerceBaseUrlError}</p>
+                    {/if}
+                    <p id="ecommerceApiHelp" class="mt-1 text-xs text-gray-500">
+                        项目只通过该中间件取平台商品数据，不抓取页面。留空时「立即检查」会直接跳过。
+                    </p>
+                </div>
+                <div>
+                    <label for="ecommerceApiToken" class="block text-sm text-gray-700 mb-1">访问令牌</label>
+                    <input
+                        id="ecommerceApiToken"
+                        type="password"
+                        autocomplete="off"
+                        spellcheck="false"
+                        class="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-300"
+                        bind:value={ecommerceApiToken}
+                        oninput={handleInput}
+                        placeholder="可选，会以 Authorization: Bearer 发送"
+                        aria-describedby="ecommerceApiTokenHelp"
+                    />
+                    <p id="ecommerceApiTokenHelp" class="mt-1 text-xs text-gray-500">
+                        配置后请求中间件时会附带 <code class="text-xs">Authorization: Bearer &lt;token&gt;</code>；留空则不发送该请求头。
+                    </p>
+                </div>
+            </div>
+
             <!-- Footer -->
             <div class="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                 <div class="text-xs text-gray-500">
@@ -360,7 +431,7 @@
                         type="submit"
                         class="px-4 py-2 rounded bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         disabled={!canSave}
-                        title={aliexpressUrlError ?? ebayUrlError ?? (isDirty ? '保存修改' : '没有需要保存的修改')}
+                        title={aliexpressUrlError ?? ebayUrlError ?? ecommerceBaseUrlError ?? (isDirty ? '保存修改' : '没有需要保存的修改')}
                     >
                         {saving ? '保存中...' : '保存'}
                     </button>
